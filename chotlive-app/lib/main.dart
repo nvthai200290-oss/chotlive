@@ -603,7 +603,9 @@ class _MainShellState extends State<MainShell> {
                     final t = list[idx];
                     final dt = formatShortDateTime(t.createdAt);
                     return ListTile(
-                      title: Text('${t.nickname} (${formatTikTokId(t.uniqueId)})'),
+                      title: Text(
+                        '${t.nickname} (${formatTikTokId(t.uniqueId)})',
+                      ),
                       subtitle: Text(
                         '${t.comment}\n${t.dispatchState} • $dt • ${t.printLatencyMs} ms',
                       ),

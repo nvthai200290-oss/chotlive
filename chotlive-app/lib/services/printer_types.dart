@@ -1,4 +1,4 @@
-enum PrinterDriver { escPos, flashLabelA318BT, flashLabelShare }
+enum PrinterDriver { escPos, flashLabelA318BT, flashLabelShare, wifiK200W }
 
 enum DispatchState { transmitted, shared, blocked, failed }
 

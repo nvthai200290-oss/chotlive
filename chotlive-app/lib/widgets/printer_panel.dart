@@ -19,18 +19,24 @@ class PrinterPanel extends StatefulWidget {
 }
 
 class _PrinterPanelState extends State<PrinterPanel> {
-  late final TextEditingController width, height;
+  late final TextEditingController width, height, wifiHost, wifiPort;
   @override
   void initState() {
     super.initState();
     width = TextEditingController(text: '${widget.settings.labelWidthMm}');
     height = TextEditingController(text: '${widget.settings.labelHeightMm}');
+    wifiHost = TextEditingController(text: widget.settings.wifiPrinterHost);
+    wifiPort = TextEditingController(
+      text: '${widget.settings.wifiPrinterPort}',
+    );
   }
 
   @override
   void dispose() {
     width.dispose();
     height.dispose();
+    wifiHost.dispose();
+    wifiPort.dispose();
     super.dispose();
   }
 
@@ -65,6 +71,10 @@ class _PrinterPanelState extends State<PrinterPanel> {
             decoration: const InputDecoration(labelText: 'Chế độ máy in'),
             items: const [
               DropdownMenuItem(
+                value: PrinterDriver.wifiK200W,
+                child: Text('Xprinter K200W — WiFi, in ngay khi chạm'),
+              ),
+              DropdownMenuItem(
                 value: PrinterDriver.flashLabelA318BT,
                 child: Text('A318BT — chờ xác minh giao thức'),
               ),
@@ -85,10 +95,69 @@ class _PrinterPanelState extends State<PrinterPanel> {
           ),
           const SizedBox(height: 12),
           SelectableText(p.statusMessage),
-          Text(
-            'Mặc định: ${s.savedPrinterName.isEmpty ? "chưa chọn" : s.savedPrinterName}',
-          ),
-          if (s.printerDriver != PrinterDriver.escPos) ...[
+          if (s.printerDriver == PrinterDriver.wifiK200W) ...[
+            Row(
+              children: [
+                Icon(
+                  p.isConnected ? Icons.check_circle : Icons.sync,
+                  color: p.isConnected ? Colors.green : Colors.orange,
+                ),
+                const SizedBox(width: 6),
+                Text(p.isConnected ? 'K200W đã kết nối' : 'K200W chưa kết nối'),
+              ],
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Bật K200W, giữ nút FEED khi bật nguồn để in trang tự kiểm tra, '
+              'xem dòng IP Address. Điện thoại phải cùng WiFi với máy in.',
+            ),
+            Row(
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: TextField(
+                    controller: wifiHost,
+                    keyboardType: TextInputType.url,
+                    decoration: const InputDecoration(
+                      labelText: 'IP máy in (vd 192.168.1.87)',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextField(
+                    controller: wifiPort,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'Cổng'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            ElevatedButton(
+              onPressed: p.busy
+                  ? null
+                  : () async {
+                      FocusScope.of(context).unfocus();
+                      final ok = await p.connectWifiPrinter(
+                        wifiHost.text,
+                        int.tryParse(wifiPort.text.trim()) ?? 0,
+                      );
+                      message(p.statusMessage);
+                      if (ok) wifiPort.text = '${s.wifiPrinterPort}';
+                    },
+              child: const Text('Kết nối WiFi và lưu'),
+            ),
+            const Text(
+              'Sau khi lưu, app tự kết nối mỗi lần mở và tự nối lại khi máy in vừa bật. '
+              'Khổ 80 mm và cắt giấy được bật sẵn.',
+            ),
+          ] else
+            Text(
+              'Mặc định: ${s.savedPrinterName.isEmpty ? "chưa chọn" : s.savedPrinterName}',
+            ),
+          if (s.printerDriver == PrinterDriver.flashLabelA318BT ||
+              s.printerDriver == PrinterDriver.flashLabelShare) ...[
             const SizedBox(height: 8),
             const Text(
               'A318BT chưa được xác minh in trực tiếp. Chia sẻ ảnh sẽ mở bảng chọn ứng dụng; '
@@ -128,26 +197,28 @@ class _PrinterPanelState extends State<PrinterPanel> {
           Wrap(
             spacing: 8,
             children: [
-              ElevatedButton(
-                onPressed: p.busy ? null : p.scanDevices,
-                child: const Text('Tìm Bluetooth'),
-              ),
+              if (s.printerDriver != PrinterDriver.wifiK200W)
+                ElevatedButton(
+                  onPressed: p.busy ? null : p.scanDevices,
+                  child: const Text('Tìm Bluetooth'),
+                ),
               OutlinedButton(
                 onPressed: p.busy ? null : p.disconnectPrinter,
                 child: const Text('Ngắt kết nối'),
               ),
-              OutlinedButton(
-                onPressed: p.busy
-                    ? null
-                    : () async {
-                        try {
-                          await p.bridge.openSettings();
-                        } catch (e) {
-                          message('$e');
-                        }
-                      },
-                child: const Text('Cài đặt Bluetooth'),
-              ),
+              if (s.printerDriver != PrinterDriver.wifiK200W)
+                OutlinedButton(
+                  onPressed: p.busy
+                      ? null
+                      : () async {
+                          try {
+                            await p.bridge.openSettings();
+                          } catch (e) {
+                            message('$e');
+                          }
+                        },
+                  child: const Text('Cài đặt Bluetooth'),
+                ),
               ElevatedButton(
                 onPressed: p.busy
                     ? null

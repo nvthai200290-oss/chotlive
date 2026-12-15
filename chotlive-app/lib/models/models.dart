@@ -60,8 +60,7 @@ class PrintedTicket {
 }
 
 /// Shows `@username`, or `UID 123` when TikTok only supplied a numeric UID.
-String formatTikTokId(String id) =>
-    id.startsWith('UID ') ? id : '@$id';
+String formatTikTokId(String id) => id.startsWith('UID ') ? id : '@$id';
 
 String formatHms(int ms) =>
     DateFormat('HH:mm:ss').format(DateTime.fromMillisecondsSinceEpoch(ms));

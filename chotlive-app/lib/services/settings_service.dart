@@ -16,8 +16,10 @@ class SettingsService extends ChangeNotifier {
   String shopPhone = '0353.781.518';
   String shopFooter = 'Cảm ơn quý khách đã chốt đơn!';
   double fontScale = 1.0;
-  PrinterDriver printerDriver = PrinterDriver.flashLabelA318BT;
+  PrinterDriver printerDriver = PrinterDriver.wifiK200W;
   double labelWidthMm = 75, labelHeightMm = 100;
+  String wifiPrinterHost = '';
+  int wifiPrinterPort = 9100;
   Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
     relayUrl =
@@ -35,7 +37,7 @@ class SettingsService extends ChangeNotifier {
         _prefs.getString('shopFooter') ?? 'Cảm ơn quý khách đã chốt đơn!';
     fontScale = _prefs.getDouble('fontScale') ?? 1.0;
     final storedDriver = _prefs.getString('printerDriver');
-    // Preserve previously configured receipt printers; new installs select A318BT.
+    // Preserve previously configured receipt printers; new installs select K200W WiFi.
     printerDriver = PrinterDriver.values.firstWhere(
       (e) => e.name == storedDriver,
       orElse: () =>
@@ -45,7 +47,7 @@ class SettingsService extends ChangeNotifier {
                 caseSensitive: false,
               ).hasMatch(savedPrinterName)
           ? PrinterDriver.escPos
-          : PrinterDriver.flashLabelA318BT,
+          : PrinterDriver.wifiK200W,
     );
     labelWidthMm = (_prefs.getDouble('labelWidthMm') ?? 75)
         .clamp(40, 80)
@@ -54,6 +56,8 @@ class SettingsService extends ChangeNotifier {
         .clamp(20, 1000)
         .toDouble();
     fontScale = fontScale.clamp(0.8, 1.4).toDouble();
+    wifiPrinterHost = _prefs.getString('wifiPrinterHost') ?? '';
+    wifiPrinterPort = _prefs.getInt('wifiPrinterPort') ?? 9100;
     notifyListeners();
   }
 
@@ -102,6 +106,23 @@ class SettingsService extends ChangeNotifier {
     savedPrinterName = name;
     await _prefs.setString('savedPrinterMac', mac);
     await _prefs.setString('savedPrinterName', name);
+    notifyListeners();
+  }
+
+  /// K200W: lưu IP máy in WiFi; đặt sẵn khổ 80 mm và bật dao cắt.
+  Future<void> saveWifiPrinter(String host, int port) async {
+    final cleanHost = host.trim();
+    if (cleanHost.isEmpty || port < 1 || port > 65535) {
+      throw ArgumentError('Nhập địa chỉ IP máy in và cổng 1–65535.');
+    }
+    wifiPrinterHost = cleanHost;
+    wifiPrinterPort = port;
+    paperWidthMm = 80;
+    autoCutPaper = true;
+    await _prefs.setString('wifiPrinterHost', cleanHost);
+    await _prefs.setInt('wifiPrinterPort', port);
+    await _prefs.setInt('paperWidthMm', 80);
+    await _prefs.setBool('autoCutPaper', true);
     notifyListeners();
   }
 

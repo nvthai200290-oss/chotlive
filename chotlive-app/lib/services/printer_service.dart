@@ -11,6 +11,7 @@ import 'flashlabel_a318bt_printer_service.dart';
 import 'printer_types.dart';
 import 'receipt_renderer.dart';
 import 'serial_executor.dart';
+import 'wifi_esc_pos_printer_service.dart';
 
 class PrinterService extends ChangeNotifier with WidgetsBindingObserver {
   final SettingsService settings;
@@ -18,6 +19,7 @@ class PrinterService extends ChangeNotifier with WidgetsBindingObserver {
   final SerialExecutor _queue = SerialExecutor();
   final ReceiptRenderer renderer = ReceiptRenderer();
   late final EscPosPrinterService _esc;
+  late final WifiEscPosPrinterService _wifi;
   late final FlashLabelA318BTPrinterService flashLabel;
   Timer? _retry;
   bool _manualDisconnect = false, _disposed = false, _foreground = true;
@@ -29,6 +31,7 @@ class PrinterService extends ChangeNotifier with WidgetsBindingObserver {
   PrinterService({required this.settings, BluetoothBridge? bridge})
     : bridge = bridge ?? BluetoothBridge() {
     _esc = EscPosPrinterService(renderer);
+    _wifi = WifiEscPosPrinterService(renderer);
     flashLabel = FlashLabelA318BTPrinterService(this.bridge);
     WidgetsBinding.instance.addObserver(this);
   }
@@ -134,9 +137,39 @@ class PrinterService extends ChangeNotifier with WidgetsBindingObserver {
     _retry?.cancel();
     return _serial(() async {
       await _esc.disconnect();
+      await _wifi.disconnect();
       isConnected = false;
       statusMessage = 'Đã ngắt kết nối.';
     });
+  }
+
+  /// Lưu IP K200W và kết nối ngay; sau đó app tự giữ/tự nối lại kết nối.
+  Future<bool> connectWifiPrinter(String host, int port) async {
+    try {
+      await settings.saveWifiPrinter(host, port);
+    } catch (e) {
+      statusMessage = '$e'.replaceFirst('Invalid argument(s): ', '');
+      _notify();
+      return false;
+    }
+    if (settings.printerDriver != PrinterDriver.wifiK200W) {
+      await settings.savePrinterDriver(PrinterDriver.wifiK200W);
+    }
+    _manualDisconnect = false;
+    _retrySeconds = 3;
+    await _serial(() async {
+      await _esc.disconnect();
+      await _wifi.disconnect();
+      isConnected = await _wifi.connect(
+        settings.wifiPrinterHost,
+        settings.wifiPrinterPort,
+      );
+      statusMessage = isConnected
+          ? 'Đã kết nối K200W (${settings.wifiPrinterHost}). Chạm bình luận là in.'
+          : 'Chưa nối được K200W tại ${settings.wifiPrinterHost}. App sẽ tự nối khi máy in bật.';
+    });
+    _scheduleCheck();
+    return isConnected;
   }
 
   Future<void> changeDriver(PrinterDriver driver) async {
@@ -146,12 +179,17 @@ class PrinterService extends ChangeNotifier with WidgetsBindingObserver {
     _manualDisconnect = false;
     statusMessage = driver == PrinterDriver.flashLabelA318BT
         ? FlashLabelA318BTPrinterService.blockedReason
+        : driver == PrinterDriver.wifiK200W
+        ? 'Nhập IP của K200W rồi bấm Kết nối WiFi.'
         : 'Đã đổi chế độ máy in.';
     _notify();
     await autoReconnectSavedPrinter();
   }
 
   Future<void> autoReconnectSavedPrinter() async {
+    if (settings.printerDriver == PrinterDriver.wifiK200W) {
+      return _autoReconnectWifi();
+    }
     if (_disposed ||
         _manualDisconnect ||
         !_foreground ||
@@ -191,12 +229,46 @@ class PrinterService extends ChangeNotifier with WidgetsBindingObserver {
     });
   }
 
+  Future<void> _autoReconnectWifi() async {
+    if (_disposed ||
+        _manualDisconnect ||
+        !_foreground ||
+        settings.wifiPrinterHost.isEmpty) {
+      return;
+    }
+    if (busy) {
+      _scheduleCheck();
+      return;
+    }
+    await _serial(() async {
+      final was = isConnected;
+      try {
+        isConnected = await _wifi.ensureConnected(
+          settings.wifiPrinterHost,
+          settings.wifiPrinterPort,
+        );
+      } catch (_) {
+        isConnected = false;
+      }
+      _retrySeconds = isConnected
+          ? 3
+          : (_retrySeconds * 2).clamp(3, 10).toInt();
+      if (isConnected != was || statusMessage.isEmpty) {
+        statusMessage = isConnected
+            ? 'Đã kết nối K200W (${settings.wifiPrinterHost}). Chạm bình luận là in.'
+            : 'Đang chờ K200W (${settings.wifiPrinterHost}) bật để tự kết nối…';
+      }
+    });
+    _scheduleCheck();
+  }
+
   void _scheduleCheck() {
     _retry?.cancel();
     if (!_disposed &&
         !_manualDisconnect &&
         _foreground &&
-        settings.printerDriver == PrinterDriver.escPos) {
+        (settings.printerDriver == PrinterDriver.escPos ||
+            settings.printerDriver == PrinterDriver.wifiK200W)) {
       _retry = Timer(Duration(seconds: _retrySeconds), () async {
         await autoReconnectSavedPrinter();
         if (!_disposed) _scheduleCheck();
@@ -239,7 +311,20 @@ class PrinterService extends ChangeNotifier with WidgetsBindingObserver {
     return _serial(() async {
       try {
         PrintDispatch result;
-        if (driver == PrinterDriver.flashLabelA318BT) {
+        if (driver == PrinterDriver.wifiK200W) {
+          final host = settings.wifiPrinterHost;
+          if (host.isEmpty) {
+            throw StateError('Hãy nhập IP máy in K200W trong Thiết lập.');
+          }
+          isConnected = await _wifi.connect(host, settings.wifiPrinterPort);
+          if (!isConnected) {
+            throw StateError(
+              'Không kết nối được K200W ($host). Kiểm tra máy in đã bật và cùng WiFi.',
+            );
+          }
+          result = await _wifi.print(receipt, paper, cut);
+          isConnected = _wifi.connected;
+        } else if (driver == PrinterDriver.flashLabelA318BT) {
           result = await flashLabel.print(receipt);
         } else if (driver == PrinterDriver.flashLabelShare) {
           final images = await renderer.labelPng(
