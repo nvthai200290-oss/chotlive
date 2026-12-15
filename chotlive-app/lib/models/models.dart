@@ -1,0 +1,71 @@
+import 'package:intl/intl.dart';
+
+// Recovered from call sites: Drive's models.dart was a damaged DOCX binary.
+class LiveComment {
+  final String msgId, uniqueId, nickname, comment;
+  final String userId; // numeric TikTok UID, may be empty
+  final int tRelayRecv, tAppRecv;
+  int? tUiRender;
+  int printCount = 0;
+  String lastPrintStatus = '';
+  LiveComment({
+    required this.msgId,
+    required this.uniqueId,
+    required this.nickname,
+    required this.comment,
+    this.userId = '',
+    required this.tRelayRecv,
+    required this.tAppRecv,
+  });
+}
+
+class PrintedTicket {
+  final int? id;
+  final String msgId, uniqueId, nickname, comment, dispatchState;
+  final int createdAt, printLatencyMs;
+  final bool printSuccess;
+  PrintedTicket({
+    this.id,
+    required this.msgId,
+    required this.uniqueId,
+    required this.nickname,
+    required this.comment,
+    required this.createdAt,
+    required this.printLatencyMs,
+    required this.printSuccess,
+    this.dispatchState = 'legacy',
+  });
+  Map<String, Object?> toMap() => {
+    if (id != null) 'id': id,
+    'msg_id': msgId,
+    'unique_id': uniqueId,
+    'nickname': nickname,
+    'comment': comment,
+    'created_at': createdAt,
+    'print_latency_ms': printLatencyMs,
+    'print_success': printSuccess ? 1 : 0,
+    'dispatch_state': dispatchState,
+  };
+  factory PrintedTicket.fromMap(Map<String, Object?> m) => PrintedTicket(
+    id: m['id'] as int?,
+    msgId: m['msg_id'] as String? ?? '',
+    uniqueId: m['unique_id'] as String? ?? '',
+    nickname: m['nickname'] as String? ?? '',
+    comment: m['comment'] as String? ?? '',
+    createdAt: m['created_at'] as int? ?? 0,
+    printLatencyMs: m['print_latency_ms'] as int? ?? 0,
+    printSuccess: m['print_success'] == 1,
+    dispatchState: m['dispatch_state'] as String? ?? 'legacy',
+  );
+}
+
+/// Shows `@username`, or `UID 123` when TikTok only supplied a numeric UID.
+String formatTikTokId(String id) =>
+    id.startsWith('UID ') ? id : '@$id';
+
+String formatHms(int ms) =>
+    DateFormat('HH:mm:ss').format(DateTime.fromMillisecondsSinceEpoch(ms));
+String formatShortDateTime(int ms) =>
+    DateFormat('dd/MM HH:mm').format(DateTime.fromMillisecondsSinceEpoch(ms));
+String formatFullDateTime(DateTime dt) =>
+    DateFormat('dd/MM/yyyy HH:mm:ss').format(dt);

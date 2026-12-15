@@ -1,0 +1,2 @@
+PASS: relay starts with installed dependencies; localhost ping, invalid JSON, blank account and disconnect respond correctly.
+No real TikTok LIVE session or printer was used.

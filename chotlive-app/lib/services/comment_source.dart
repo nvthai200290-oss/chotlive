@@ -1,0 +1,206 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'package:flutter/foundation.dart';
+import '../models/models.dart';
+import 'telemetry_service.dart';
+
+class CommentSource extends ChangeNotifier {
+  final TelemetryService telemetry;
+  WebSocket? _ws;
+  StreamSubscription<dynamic>? _wsSub;
+  Timer? _reconnectTimer, _pingTimer;
+  bool _manualDisconnect = true, _disposed = false;
+  int _generation = 0;
+  String connectionState = 'idle';
+  String statusMessage = 'Chưa kết nối phiên TikTok LIVE';
+  String activeRelayUrl = '', activeUniqueId = '';
+  final _comments = StreamController<LiveComment>.broadcast(sync: true);
+  Stream<LiveComment> get commentStream => _comments.stream;
+  CommentSource({required this.telemetry});
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  Future<void> connect({
+    required String relayUrl,
+    required String uniqueId,
+  }) async {
+    final cleanId = uniqueId.trim().replaceFirst(RegExp(r'^@+'), '');
+    final url = Uri.tryParse(relayUrl.trim());
+    if (cleanId.isEmpty ||
+        url == null ||
+        !['ws', 'wss'].contains(url.scheme) ||
+        url.host.isEmpty) {
+      connectionState = 'error';
+      statusMessage = 'Nhập TikTok ID và địa chỉ WebSocket Relay hợp lệ.';
+      _notify();
+      return;
+    }
+    _manualDisconnect = false;
+    activeRelayUrl = relayUrl.trim();
+    activeUniqueId = cleanId;
+    _reconnectTimer?.cancel();
+    await _establishConnection();
+  }
+
+  Future<void> _establishConnection() async {
+    final generation = ++_generation;
+    await _cleanupSocket();
+    if (_disposed || _manualDisconnect || generation != _generation) return;
+    connectionState = 'connecting';
+    statusMessage = 'Đang kết nối LIVE @$activeUniqueId…';
+    _notify();
+    try {
+      final ws = await WebSocket.connect(
+        activeRelayUrl,
+        compression: CompressionOptions.compressionOff,
+      ).timeout(const Duration(seconds: 6));
+      if (_disposed || _manualDisconnect || generation != _generation) {
+        await ws.close();
+        return;
+      }
+      ws.pingInterval = const Duration(seconds: 15);
+      _ws = ws;
+      _wsSub = ws.listen(
+        (data) {
+          if (generation == _generation) _onRawFrame(data);
+        },
+        onError: (Object error) =>
+            _scheduleReconnect('Mất kết nối Relay: $error', generation),
+        onDone: () => _scheduleReconnect(
+          'Mất kết nối Relay. Đang kết nối lại…',
+          generation,
+        ),
+        cancelOnError: true,
+      );
+      _sendPing();
+      ws.add(jsonEncode({'action': 'connect', 'uniqueId': activeUniqueId}));
+      _pingTimer = Timer.periodic(
+        const Duration(seconds: 10),
+        (_) => _sendPing(),
+      );
+    } catch (e) {
+      _scheduleReconnect('Chưa kết nối được Relay. Đang thử lại…', generation);
+    }
+  }
+
+  void _sendPing() {
+    final ws = _ws;
+    if (ws != null && ws.readyState == WebSocket.open) {
+      try {
+        ws.add(
+          jsonEncode({
+            'action': 'ping',
+            'client_ts': DateTime.now().millisecondsSinceEpoch,
+          }),
+        );
+      } catch (_) {}
+    }
+  }
+
+  void _onRawFrame(dynamic raw) {
+    if (_disposed || raw is! String) return;
+    final received = DateTime.now().millisecondsSinceEpoch;
+    try {
+      final data = jsonDecode(raw) as Map<String, dynamic>;
+      if (data['type'] == 'chat') {
+        // No database, image rendering, or printing in the incoming comment path.
+        final username = '${data['unique_id'] ?? ''}'.trim();
+        final userId = '${data['user_id'] ?? ''}'.trim();
+        _comments.add(
+          LiveComment(
+            msgId: '${data['msg_id'] ?? received}',
+            uniqueId: username.isNotEmpty
+                ? username
+                : (userId.isNotEmpty ? 'UID $userId' : 'khach'),
+            userId: userId,
+            nickname: '${data['nickname'] ?? 'Khách'}',
+            comment: '${data['comment'] ?? ''}',
+            tRelayRecv: (data['t_relay_recv'] as num?)?.toInt() ?? received,
+            tAppRecv: received,
+          ),
+        );
+        return;
+      }
+      if (data['type'] == 'pong') {
+        telemetry.updateClockOffset(
+          (data['client_ts'] as num?)?.toInt() ?? received,
+          (data['server_ts'] as num?)?.toInt() ?? received,
+          received,
+        );
+        return;
+      }
+      if (data['type'] == 'status') {
+        connectionState = '${data['state'] ?? 'idle'}';
+        statusMessage = '${data['message'] ?? ''}';
+        if (connectionState == 'disconnected') {
+          _scheduleReconnect(statusMessage, _generation);
+          return;
+        }
+        if (connectionState == 'ended') {
+          _manualDisconnect = true;
+          _reconnectTimer?.cancel();
+          unawaited(_cleanupSocket());
+        }
+        _notify();
+      }
+    } catch (_) {
+      /* Ignore malformed frames without interrupting subsequent chat frames. */
+    }
+  }
+
+  void _scheduleReconnect(String reason, int generation) {
+    if (_disposed || _manualDisconnect || generation != _generation) return;
+    ++_generation;
+    unawaited(_cleanupSocket());
+    connectionState = 'disconnected';
+    statusMessage = reason;
+    _notify();
+    _reconnectTimer?.cancel();
+    _reconnectTimer = Timer(const Duration(milliseconds: 2500), () {
+      if (!_disposed && !_manualDisconnect) unawaited(_establishConnection());
+    });
+  }
+
+  Future<void> disconnect() async {
+    _manualDisconnect = true;
+    ++_generation;
+    _reconnectTimer?.cancel();
+    final ws = _ws;
+    if (ws != null && ws.readyState == WebSocket.open) {
+      try {
+        ws.add(jsonEncode({'action': 'disconnect'}));
+      } catch (_) {}
+    }
+    await _cleanupSocket();
+    connectionState = 'idle';
+    statusMessage = 'Đã ngắt phiên LIVE.';
+    _notify();
+  }
+
+  Future<void> _cleanupSocket() async {
+    _pingTimer?.cancel();
+    _pingTimer = null;
+    final sub = _wsSub;
+    final ws = _ws;
+    _wsSub = null;
+    _ws = null;
+    await sub?.cancel();
+    try {
+      await ws?.close();
+    } catch (_) {}
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _manualDisconnect = true;
+    ++_generation;
+    _reconnectTimer?.cancel();
+    _pingTimer?.cancel();
+    unawaited(_cleanupSocket());
+    unawaited(_comments.close());
+    super.dispose();
+  }
+}

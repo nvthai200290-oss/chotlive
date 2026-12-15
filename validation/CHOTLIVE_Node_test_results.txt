@@ -1,0 +1,12 @@
+✔ Android config applies idempotently, Kotlin DSL=true (178.7373ms)
+✔ Android config applies idempotently, Kotlin DSL=false (161.3618ms)
+✔ relay forwards every chat immediately, including same msgId, and preserves Vietnamese (3.9675ms)
+✔ relay clock ping responds without waiting for TikTok (2.3573ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 435.4465

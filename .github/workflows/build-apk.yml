@@ -1,85 +1,44 @@
-name: Build CHOTLIVE Android APK
+name: Validate and build CHOTLIVE Android
 on:
   push:
   workflow_dispatch:
-
-permissions:
-  contents: read
-
-env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-
 jobs:
-  build-android-apk:
-    runs-on: ubuntu-24.04
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - name: Checkout source
-        uses: actions/checkout@v4
-
-      - name: Set up Java 17
-        uses: actions/setup-java@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
-          java-version: '17'
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v4
         with:
-          flutter-version: '3.22.0'
+          node-version: '22'
+      - uses: subosito/flutter-action@v2
+        with:
           channel: stable
-
-      - name: Test TikTok LIVE comment payloads (modern and legacy)
-        run: node --test relay/test/comment_normalizer.test.js
-
-      - name: Initialize Android project from committed Dart source
+          flutter-version: '3.50.0'
+          cache: true
+      - name: Generate Android project
+        working-directory: chotlive-app
         run: |
-          flutter create --platforms=android --project-name chotlive --org vn.thaonguyen.chotlive chotlive_build
-          cp pubspec.yaml chotlive_build/pubspec.yaml
-          rm -rf chotlive_build/lib
-          cp -R lib chotlive_build/lib
-
-      - name: Configure Bluetooth and network permissions
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("chotlive_build/android/app/src/main/AndroidManifest.xml")
-          s = p.read_text(encoding="utf-8")
-          permissions = """    <uses-permission android:name="android.permission.INTERNET"/>
-              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
-              <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
-              <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30"/>
-              <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30"/>
-              <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" android:maxSdkVersion="30"/>
-              <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation"/>
-              <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
-          """
-          s = s.replace("<application", permissions + "    <application", 1)
-          s = s.replace('android:label="chotlive"', 'android:label="CHOTLIVE"')
-          s = s.replace("<application", '<application android:usesCleartextTraffic="true"', 1)
-          p.write_text(s, encoding="utf-8")
-          PY
-
-      - name: Build release APK
-        working-directory: chotlive_build
-        run: |
+          flutter create . --project-name chotlive --org vn.chotlive.app --platforms=android --no-pub
+          node configure-platforms.js
           flutter pub get
-          flutter build apk --release
-
-      - name: Package Windows TikTok LIVE relay
-        uses: actions/upload-artifact@v4
+      - name: Analyze and test
+        working-directory: chotlive-app
+        run: |
+          flutter analyze lib test
+          flutter test
+          node --test ../tests/*.test.js ../chotlive-relay/test/*.test.js
+      - name: Build installable test APK
+        working-directory: chotlive-app
+        run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
         with:
-          name: CHOTLIVE-Relay-v2.1-Windows
+          name: CHOTLIVE-2.1-test-APK
           path: |
-            relay/relay.js
-            relay/comment_normalizer.js
-            relay/package.json
-            relay/start-relay-windows.bat
-            relay/README.md
-          if-no-files-found: error
-
-      - name: Upload Android APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: CHOTLIVE-Android-APK
-          path: chotlive_build/build/app/outputs/flutter-apk/app-release.apk
-          if-no-files-found: error
+            chotlive-app/build/app/outputs/flutter-apk/app-release.apk
+            chotlive-app/pubspec.lock
