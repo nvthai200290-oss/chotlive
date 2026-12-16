@@ -23,6 +23,7 @@ class PrintedTicket {
   final int? id;
   final String msgId, uniqueId, nickname, comment, dispatchState;
   final int createdAt, printLatencyMs;
+  final int amount; // số tiền (đồng) đọc từ bình luận, 0 nếu không có
   final bool printSuccess;
   PrintedTicket({
     this.id,
@@ -34,6 +35,7 @@ class PrintedTicket {
     required this.printLatencyMs,
     required this.printSuccess,
     this.dispatchState = 'legacy',
+    this.amount = 0,
   });
   Map<String, Object?> toMap() => {
     if (id != null) 'id': id,
@@ -45,6 +47,7 @@ class PrintedTicket {
     'print_latency_ms': printLatencyMs,
     'print_success': printSuccess ? 1 : 0,
     'dispatch_state': dispatchState,
+    'amount': amount,
   };
   factory PrintedTicket.fromMap(Map<String, Object?> m) => PrintedTicket(
     id: m['id'] as int?,
@@ -56,6 +59,7 @@ class PrintedTicket {
     printLatencyMs: m['print_latency_ms'] as int? ?? 0,
     printSuccess: m['print_success'] == 1,
     dispatchState: m['dispatch_state'] as String? ?? 'legacy',
+    amount: (m['amount'] as num?)?.toInt() ?? 0,
   );
 }
 

@@ -27,6 +27,14 @@ class BluetoothBridge {
             }) ??
             {},
       );
+
+  /// Mở bảng chia sẻ Android cho một tệp (Zalo, Drive, Lưu vào Tệp…).
+  Future<void> shareFile(Uint8List bytes, String fileName, String mimeType) =>
+      channel.invokeMethod<void>('shareFile', {
+        'bytes': bytes,
+        'name': fileName,
+        'mime': mimeType,
+      });
   Future<void> sharePng(List<Uint8List> images) =>
       channel.invokeMethod<void>('sharePng', {'images': images});
 }

@@ -9,7 +9,7 @@ class LocalDatabase {
     final dbPath = join(dbDir, 'chotlive_v2.db');
     _db = await openDatabase(
       dbPath,
-      version: 2,
+      version: 3,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE tickets (
@@ -21,7 +21,8 @@ class LocalDatabase {
             created_at INTEGER,
             print_latency_ms INTEGER,
             print_success INTEGER,
-            dispatch_state TEXT NOT NULL DEFAULT 'legacy'
+            dispatch_state TEXT NOT NULL DEFAULT 'legacy',
+            amount INTEGER NOT NULL DEFAULT 0
           )
         ''');
         await db.execute(
@@ -32,6 +33,11 @@ class LocalDatabase {
         if (oldVersion < 2) {
           await db.execute(
             "ALTER TABLE tickets ADD COLUMN dispatch_state TEXT NOT NULL DEFAULT 'legacy'",
+          );
+        }
+        if (oldVersion < 3) {
+          await db.execute(
+            'ALTER TABLE tickets ADD COLUMN amount INTEGER NOT NULL DEFAULT 0',
           );
         }
       },
@@ -64,6 +70,20 @@ class LocalDatabase {
       whereArgs: [likeArg, likeArg, likeArg],
       orderBy: 'created_at DESC',
       limit: limit,
+    );
+    return rows.map(PrintedTicket.fromMap).toList();
+  }
+
+  /// Mọi phiếu trong một ngày (theo giờ điện thoại), cũ trước mới sau.
+  Future<List<PrintedTicket>> getTicketsForDay(DateTime day) async {
+    if (_db == null) return [];
+    final start = DateTime(day.year, day.month, day.day);
+    final end = start.add(const Duration(days: 1));
+    final rows = await _db!.query(
+      'tickets',
+      where: 'created_at >= ? AND created_at < ?',
+      whereArgs: [start.millisecondsSinceEpoch, end.millisecondsSinceEpoch],
+      orderBy: 'created_at ASC',
     );
     return rows.map(PrintedTicket.fromMap).toList();
   }

@@ -281,19 +281,23 @@ class PrinterService extends ChangeNotifier with WidgetsBindingObserver {
     required String uniqueId,
     required String comment,
     required DateTime timestamp,
+    int amount = 0,
   }) async => (await dispatchTicket(
     nickname: nickname,
     uniqueId: uniqueId,
     comment: comment,
     timestamp: timestamp,
+    amount: amount,
   )).transmitted;
   Future<PrintDispatch> dispatchTicket({
     required String nickname,
     required String uniqueId,
     required String comment,
     required DateTime timestamp,
+    int amount = 0,
   }) {
     final receipt = ReceiptData(
+      amount: amount,
       shopName: settings.shopName,
       shopPhone: settings.shopPhone,
       nickname: nickname,

@@ -10,6 +10,8 @@ import 'services/printer_service.dart';
 import 'services/settings_service.dart';
 import 'services/telemetry_service.dart';
 import 'services/ticket_service.dart';
+import 'services/order_amount.dart';
+import 'widgets/order_summary_screen.dart';
 import 'widgets/quick_settings.dart';
 import 'widgets/template_settings.dart';
 import 'widgets/printer_panel.dart';
@@ -120,6 +122,7 @@ class _MainShellState extends State<MainShell> {
     '5. Chế độ B',
     '6. Lịch sử gửi phiếu',
     '7. Quản trị',
+    '8. Tổng hợp đơn & tiền',
   ];
   @override
   void initState() {
@@ -178,6 +181,11 @@ class _MainShellState extends State<MainShell> {
               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
             ),
             actions: [
+              IconButton(
+                tooltip: 'Tổng hợp đơn & tiền',
+                icon: const Icon(Icons.summarize),
+                onPressed: () => setState(() => _selectedIndex = 7),
+              ),
               _buildBadge(
                 label: widget.commentSource.connectionState == 'connected'
                     ? 'LIVE'
@@ -295,6 +303,11 @@ class _MainShellState extends State<MainShell> {
         return _buildTicketHistoryScreen();
       case 6:
         return _buildAdminTelemetryScreen();
+      case 7:
+        return OrderSummaryScreen(
+          db: widget.localDb,
+          bridge: widget.printerService.bridge,
+        );
       default:
         return _buildLiveCommentScreen();
     }
@@ -452,6 +465,15 @@ class _MainShellState extends State<MainShell> {
                                         color: Colors.white,
                                       ),
                                     ),
+                                    if (parseOrderAmount(item.comment) > 0)
+                                      Text(
+                                        '= ${formatVnd(parseOrderAmount(item.comment))}',
+                                        style: const TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.bold,
+                                          color: Colors.greenAccent,
+                                        ),
+                                      ),
                                   ],
                                 ),
                               ),
@@ -607,7 +629,7 @@ class _MainShellState extends State<MainShell> {
                         '${t.nickname} (${formatTikTokId(t.uniqueId)})',
                       ),
                       subtitle: Text(
-                        '${t.comment}\n${t.dispatchState} • $dt • ${t.printLatencyMs} ms',
+                        '${t.comment}${t.amount > 0 ? ' = ${formatVnd(t.amount)}' : ''}\n${t.dispatchState} • $dt • ${t.printLatencyMs} ms',
                       ),
                       isThreeLine: true,
                       trailing: ElevatedButton(
@@ -616,6 +638,7 @@ class _MainShellState extends State<MainShell> {
                               nickname: t.nickname,
                               uniqueId: t.uniqueId,
                               comment: t.comment,
+                              amount: t.amount,
                               timestamp: DateTime.fromMillisecondsSinceEpoch(
                                 t.createdAt,
                               ),

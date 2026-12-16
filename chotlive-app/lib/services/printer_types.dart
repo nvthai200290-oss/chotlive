@@ -34,6 +34,7 @@ class PrinterDevice {
 class ReceiptData {
   final String shopName, shopPhone, nickname, uniqueId, comment, footer, time;
   final double fontScale;
+  final int amount; // đồng; 0 = không in dòng thành tiền
   const ReceiptData({
     required this.shopName,
     required this.shopPhone,
@@ -43,5 +44,6 @@ class ReceiptData {
     required this.footer,
     required this.time,
     required this.fontScale,
+    this.amount = 0,
   });
 }

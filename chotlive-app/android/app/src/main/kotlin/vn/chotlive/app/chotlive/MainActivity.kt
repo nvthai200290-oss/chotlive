@@ -43,6 +43,7 @@ class MainActivity : FlutterActivity() {
                         "scan" -> scan(result)
                         "inspect" -> inspect(call, result)
                         "sharePng" -> share(call, result)
+                        "shareFile" -> shareFile(call, result)
                         "openSettings" -> {
                             startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
                             result.success(null)
@@ -241,6 +242,25 @@ class MainActivity : FlutterActivity() {
         }
         startActivity(Intent.createChooser(intent, "Chọn ứng dụng in — cần bấm in trong ứng dụng nhận"))
         result.success(null) // Handoff launched, NOT a print acknowledgement.
+    }
+    private fun shareFile(call: MethodCall, result: MethodChannel.Result) {
+        val bytes = call.argument<ByteArray>("bytes") ?: throw IllegalArgumentException("Missing file")
+        val name = (call.argument<String>("name") ?: "chotlive.csv").replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val mime = call.argument<String>("mime") ?: "text/csv"
+        require(bytes.size <= 20 * 1024 * 1024) { "File too large" }
+        val dir = File(cacheDir, "printer_share").apply { mkdirs() }
+        val file = File(dir, name)
+        file.writeBytes(bytes)
+        val uri = FileProvider.getUriForFile(this, "$packageName.printer.files", file)
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = mime
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, name)
+            clipData = ClipData.newUri(contentResolver, name, uri)
+        }
+        startActivity(Intent.createChooser(intent, "Lưu hoặc gửi file tổng hợp"))
+        result.success(null)
     }
     override fun onDestroy() {
         if (scanResult != null) finishScan("Activity destroyed")

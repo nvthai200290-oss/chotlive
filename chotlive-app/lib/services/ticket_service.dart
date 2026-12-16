@@ -4,6 +4,7 @@ import '../models/models.dart';
 import 'local_database.dart';
 import 'printer_service.dart';
 import 'telemetry_service.dart';
+import 'order_amount.dart';
 import 'printer_types.dart';
 
 class TicketService {
@@ -26,11 +27,13 @@ class TicketService {
     final DateTime now = DateTime.fromMillisecondsSinceEpoch(tTapStart);
     item.lastPrintStatus = 'printing';
     onStateChanged();
+    final amount = parseOrderAmount(item.comment);
     final result = await printerService.dispatchTicket(
       nickname: item.nickname,
       uniqueId: item.uniqueId,
       comment: item.comment,
       timestamp: now,
+      amount: amount,
     );
     final bool printedOk = result.transmitted;
     final int dispatchMs = DateTime.now().millisecondsSinceEpoch - tTapStart;
@@ -55,6 +58,7 @@ class TicketService {
       printLatencyMs: dispatchMs,
       printSuccess: printedOk,
       dispatchState: result.state.name,
+      amount: amount,
     );
     unawaited(
       localDatabase.insertTicket(ticket).catchError((Object error) => -1),

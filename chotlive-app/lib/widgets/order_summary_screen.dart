@@ -1,0 +1,182 @@
+import 'dart:convert';
+// Keep compatibility with Flutter before the Material package split.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../models/models.dart';
+import '../services/bluetooth_bridge.dart';
+import '../services/local_database.dart';
+import '../services/order_amount.dart';
+
+/// Nút "Tổng hợp": tổng đơn, tổng tiền trong ngày và theo từng tài khoản TikTok.
+class OrderSummaryScreen extends StatefulWidget {
+  final LocalDatabase db;
+  final BluetoothBridge bridge;
+  const OrderSummaryScreen({super.key, required this.db, required this.bridge});
+  @override
+  State<OrderSummaryScreen> createState() => _OrderSummaryScreenState();
+}
+
+class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
+  DateTime _day = DateTime.now();
+  late Future<DaySummary> _future = _load();
+
+  Future<DaySummary> _load() async =>
+      summarizeDay(await widget.db.getTicketsForDay(_day), _day);
+
+  void _reload() => setState(() => _future = _load());
+
+  String get _dayLabel =>
+      '${_day.day.toString().padLeft(2, '0')}/${_day.month.toString().padLeft(2, '0')}/${_day.year}';
+
+  void _message(String text) {
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    }
+  }
+
+  Future<void> _pickDay() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _day,
+      firstDate: DateTime(2024),
+      lastDate: DateTime.now(),
+    );
+    if (picked != null) {
+      _day = picked;
+      _reload();
+    }
+  }
+
+  Future<void> _export(DaySummary s) async {
+    final csv = buildDayCsv(s);
+    final name =
+        'chotlive_${_day.year}${_day.month.toString().padLeft(2, '0')}${_day.day.toString().padLeft(2, '0')}.csv';
+    try {
+      await widget.bridge.shareFile(
+        Uint8List.fromList(utf8.encode(csv)),
+        name,
+        'text/csv',
+      );
+    } catch (e) {
+      await Clipboard.setData(ClipboardData(text: csv));
+      _message('Không mở được chia sẻ ($e). Đã sao chép nội dung CSV.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<DaySummary>(
+    future: _future,
+    builder: (context, snap) {
+      if (snap.hasError) {
+        return Center(child: Text('Lỗi đọc dữ liệu: ${snap.error}'));
+      }
+      final s = snap.data;
+      if (s == null) return const Center(child: CircularProgressIndicator());
+      return RefreshIndicator(
+        onRefresh: () async => _reload(),
+        child: ListView(
+          padding: const EdgeInsets.all(12),
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.calendar_today),
+                    label: Text('Ngày $_dayLabel'),
+                    onPressed: _pickDay,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton(
+                  tooltip: 'Tính lại',
+                  icon: const Icon(Icons.refresh),
+                  onPressed: _reload,
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                _tile('TỔNG ĐƠN', '${s.orderCount}', Colors.blue.shade700),
+                const SizedBox(width: 8),
+                _tile(
+                  'TỔNG TIỀN',
+                  formatVnd(s.totalAmount),
+                  Colors.green.shade700,
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${s.accounts.length} tài khoản. Chạm in lại cùng một bình luận chỉ tính 1 đơn.',
+              style: const TextStyle(fontSize: 12, color: Colors.white70),
+            ),
+            const SizedBox(height: 8),
+            ElevatedButton.icon(
+              icon: const Icon(Icons.file_download),
+              label: const Text('XUẤT FILE EXCEL (CSV)'),
+              onPressed: s.orderCount == 0 ? null : () => _export(s),
+            ),
+            const SizedBox(height: 12),
+            if (s.accounts.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: Text('Chưa có đơn nào trong ngày này.')),
+              ),
+            for (var i = 0; i < s.accounts.length; i++)
+              _accountCard(i + 1, s.accounts[i]),
+          ],
+        ),
+      );
+    },
+  );
+
+  Widget _tile(String label, String value, Color color) => Expanded(
+    child: Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: const TextStyle(fontSize: 12)),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _accountCard(int rank, AccountSummary a) => Card(
+    color: const Color(0xFF1E232D),
+    child: ExpansionTile(
+      leading: CircleAvatar(child: Text('$rank')),
+      title: Text(
+        '${a.nickname} (${formatTikTokId(a.uniqueId)})',
+        style: const TextStyle(fontWeight: FontWeight.bold),
+      ),
+      subtitle: Text('${a.orderCount} đơn • ${formatVnd(a.totalAmount)}'),
+      children: [
+        for (final t in a.orders)
+          ListTile(
+            dense: true,
+            title: Text(t.comment),
+            subtitle: Text(formatHms(t.createdAt)),
+            trailing: Text(
+              t.amount > 0 ? formatVnd(t.amount) : 'chưa có giá',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: t.amount > 0 ? Colors.greenAccent : Colors.orange,
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+}

@@ -1,0 +1,61 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:chotlive/models/models.dart';
+import 'package:chotlive/services/order_amount.dart';
+
+PrintedTicket t(
+  String msg,
+  String id,
+  String nick,
+  String comment,
+  DateTime at,
+) => PrintedTicket(
+  msgId: msg,
+  uniqueId: id,
+  nickname: nick,
+  comment: comment,
+  createdAt: at.millisecondsSinceEpoch,
+  printLatencyMs: 10,
+  printSuccess: true,
+  amount: parseOrderAmount(comment),
+);
+
+void main() {
+  test('reads amounts the way sellers write them on LIVE', () {
+    expect(parseOrderAmount('10'), 10000);
+    expect(parseOrderAmount('chốt 150'), 150000);
+    expect(parseOrderAmount('150k'), 150000);
+    expect(parseOrderAmount('150 K'), 150000);
+    expect(parseOrderAmount('1.200'), 1200000);
+    expect(parseOrderAmount('1tr'), 1000000);
+    expect(parseOrderAmount('1,5tr'), 1500000);
+    expect(parseOrderAmount('50000'), 50000);
+    expect(parseOrderAmount('50.000đ'), 50000);
+    expect(parseOrderAmount('2 triệu'), 2000000);
+    expect(parseOrderAmount('lấy em nha'), 0);
+    expect(formatVnd(10000), '10.000đ');
+    expect(formatVnd(1500000), '1.500.000đ');
+  });
+
+  test('summarizes a day per TikTok account, one order per comment', () {
+    final day = DateTime(2026, 12, 16);
+    final at = day.add(const Duration(hours: 20));
+    final tickets = [
+      t('m1', 'anh', 'Ánh', '10', at),
+      t('m1', 'anh', 'Ánh', '10', at.add(const Duration(seconds: 5))), // in lại
+      t('m2', 'anh', 'Ánh', '150k', at.add(const Duration(minutes: 1))),
+      t('m3', 'UID 778899', 'Bình', '200', at.add(const Duration(minutes: 2))),
+      t('m4', 'cuong', 'Cường', '5', at.add(const Duration(minutes: 3))),
+      t('old', 'anh', 'Ánh', '999', day.subtract(const Duration(hours: 1))),
+    ];
+    final s = summarizeDay(tickets, day);
+    expect(s.orderCount, 4);
+    expect(s.totalAmount, 10000 + 150000 + 200000 + 5000);
+    expect(s.accounts.map((a) => a.uniqueId), ['UID 778899', 'anh', 'cuong']);
+    expect(s.accounts[1].orderCount, 2);
+    expect(s.accounts[1].totalAmount, 160000);
+    final csv = buildDayCsv(s);
+    expect(csv, contains('Tổng tiền (đồng),365000'));
+    expect(csv, contains('1,Bình,UID 778899,1,200000'));
+    expect(csv, contains('@anh'));
+  });
+}

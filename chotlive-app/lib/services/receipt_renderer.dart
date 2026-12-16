@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import '../models/models.dart';
+import 'order_amount.dart';
 import 'printer_types.dart';
 
 class ReceiptRenderer {
@@ -62,6 +63,9 @@ class ReceiptRenderer {
       block(formatTikTokId(r.uniqueId), 20);
       block(r.time, 18);
       block(r.comment, 32, bold: true);
+      if (r.amount > 0) {
+        block('THÀNH TIỀN: ${formatVnd(r.amount)}', 34, bold: true);
+      }
       block(r.footer, 18, center: true);
     } catch (_) {
       recorder.endRecording().dispose();
