@@ -48,6 +48,12 @@ class BluetoothBridge {
         'mime': mimeType,
       }) ??
       fileName;
+
+  /// Giữ app chạy khi chuyển sang ứng dụng khác (thông báo "đang nhận bình luận").
+  Future<void> startLiveService(String text) =>
+      channel.invokeMethod<void>('liveServiceStart', {'text': text});
+  Future<void> stopLiveService() =>
+      channel.invokeMethod<void>('liveServiceStop');
   Future<void> sharePng(List<Uint8List> images) =>
       channel.invokeMethod<void>('sharePng', {'images': images});
 }

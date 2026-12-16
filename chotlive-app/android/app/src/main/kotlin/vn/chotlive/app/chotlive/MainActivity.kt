@@ -46,6 +46,20 @@ class MainActivity : FlutterActivity() {
                         "sharePng" -> share(call, result)
                         "shareFile" -> shareFile(call, result)
                         "saveDownload" -> saveDownload(call, result)
+                        "liveServiceStart" -> {
+                            if (Build.VERSION.SDK_INT >= 33 &&
+                                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4711)
+                            }
+                            val intent = Intent(this, LiveKeepAliveService::class.java)
+                                .putExtra("text", call.argument<String>("text") ?: "Đang nhận bình luận TikTok LIVE")
+                            if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+                            result.success(null)
+                        }
+                        "liveServiceStop" -> {
+                            stopService(Intent(this, LiveKeepAliveService::class.java))
+                            result.success(null)
+                        }
                         "openSettings" -> {
                             startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
                             result.success(null)
@@ -299,6 +313,58 @@ class MainActivity : FlutterActivity() {
         if (scanResult != null) finishScan("Activity destroyed")
         if (inspection != null) finishInspect(mutableMapOf(), "Activity destroyed")
         pendingPermission?.error("CANCELLED", "Activity destroyed", null); pendingPermission = null
+        super.onDestroy()
+    }
+}
+
+/** Giữ tiến trình sống khi chuyển app để tiếp tục nhận bình luận LIVE. */
+class LiveKeepAliveService : android.app.Service() {
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: android.net.wifi.WifiManager.WifiLock? = null
+    override fun onBind(intent: Intent?): IBinder? = null
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val channelId = "chotlive_live"
+        val manager = getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager
+        if (Build.VERSION.SDK_INT >= 26) {
+            manager.createNotificationChannel(
+                android.app.NotificationChannel(channelId, "CHOTLIVE nhận bình luận", android.app.NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+        val open = android.app.PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        @Suppress("DEPRECATION")
+        val builder = if (Build.VERSION.SDK_INT >= 26) android.app.Notification.Builder(this, channelId)
+        else android.app.Notification.Builder(this)
+        val notification = builder
+            .setContentTitle("CHOTLIVE")
+            .setContentText(intent?.getStringExtra("text") ?: "Đang nhận bình luận TikTok LIVE")
+            .setSmallIcon(applicationInfo.icon)
+            .setContentIntent(open)
+            .setOngoing(true)
+            .build()
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(7, notification, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(7, notification)
+        }
+        if (wakeLock == null) {
+            wakeLock = (getSystemService(POWER_SERVICE) as PowerManager)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "chotlive:live").apply { setReferenceCounted(false); acquire() }
+        }
+        if (wifiLock == null) {
+            @Suppress("DEPRECATION")
+            wifiLock = (applicationContext.getSystemService(WIFI_SERVICE) as android.net.wifi.WifiManager)
+                .createWifiLock(android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF, "chotlive:live")
+                .apply { setReferenceCounted(false); acquire() }
+        }
+        return START_NOT_STICKY
+    }
+    override fun onDestroy() {
+        try { wakeLock?.release() } catch (_: Exception) {}
+        try { wifiLock?.release() } catch (_: Exception) {}
+        wakeLock = null; wifiLock = null
         super.onDestroy()
     }
 }

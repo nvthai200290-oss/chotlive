@@ -312,6 +312,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.3.0"
+  piratetok_live:
+    dependency: "direct main"
+    description:
+      name: piratetok_live
+      sha256: "1ce575d6bcad25288c2f67e2c050dfac7f148c1099e51ea3c39a5f4cb58895a0"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.2.1"
   platform:
     dependency: transitive
     description:

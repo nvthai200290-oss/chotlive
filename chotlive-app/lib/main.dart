@@ -24,7 +24,8 @@ void main() async {
   final localDb = LocalDatabase();
   await localDb.init();
   final telemetry = TelemetryService();
-  final commentSource = CommentSource(telemetry: telemetry);
+  final commentSource = CommentSource(telemetry: telemetry)
+    ..direct = settings.directTikTok;
   final printerService = PrinterService(settings: settings);
   final orderFile = OrderFileService(
     db: localDb,
@@ -36,6 +37,17 @@ void main() async {
     telemetryService: telemetry,
     orderFile: orderFile,
   );
+  commentSource.onLiveActiveChanged = (active) {
+    final bridge = printerService.bridge;
+    unawaited(
+      (active
+              ? bridge.startLiveService(
+                  'Đang nhận bình luận TikTok LIVE @${commentSource.activeUniqueId}',
+                )
+              : bridge.stopLiveService())
+          .catchError((Object _) {}),
+    );
+  };
   unawaited(printerService.autoReconnectSavedPrinter());
   runApp(
     ChotLiveApp(
@@ -429,6 +441,7 @@ class _MainShellState extends State<MainShell> {
                         widget.commentSource.connect(
                           relayUrl: widget.settings.relayUrl,
                           uniqueId: _liveIdController.text,
+                          direct: widget.settings.directTikTok,
                         );
                       }
                     },

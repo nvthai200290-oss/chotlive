@@ -43,12 +43,26 @@ class _QuickSettingsState extends State<QuickSettings> {
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.all(16),
     children: [
-      TextField(
-        controller: relay,
-        decoration: const InputDecoration(
-          labelText: 'WebSocket Relay: ws:// hoặc wss://',
+      SwitchListTile(
+        title: const Text('Kết nối TikTok trực tiếp trong app'),
+        subtitle: Text(
+          widget.settings.directTikTok
+              ? 'Không cần máy tính hay Node.js. Chỉ cần nhập ID TikTok và bấm KẾT NỐI.'
+              : 'Đang dùng Relay Node.js trên máy tính (dự phòng).',
         ),
+        value: widget.settings.directTikTok,
+        onChanged: (v) async {
+          await widget.settings.saveDirectTikTok(v);
+          if (mounted) setState(() {});
+        },
       ),
+      if (!widget.settings.directTikTok)
+        TextField(
+          controller: relay,
+          decoration: const InputDecoration(
+            labelText: 'WebSocket Relay: ws:// hoặc wss://',
+          ),
+        ),
       TextField(
         controller: id,
         decoration: const InputDecoration(
@@ -74,9 +88,10 @@ class _QuickSettingsState extends State<QuickSettings> {
       ElevatedButton(
         onPressed: () async {
           final uri = Uri.tryParse(relay.text.trim());
-          if (uri == null ||
-              !['ws', 'wss'].contains(uri.scheme) ||
-              uri.host.isEmpty) {
+          if (!widget.settings.directTikTok &&
+              (uri == null ||
+                  !['ws', 'wss'].contains(uri.scheme) ||
+                  uri.host.isEmpty)) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(content: Text('Địa chỉ Relay chưa hợp lệ.')),
             );

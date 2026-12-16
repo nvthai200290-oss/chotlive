@@ -37,6 +37,7 @@ void main() {
         await source.connect(
           relayUrl: 'ws://127.0.0.1:${server.port}',
           uniqueId: '@shop',
+          direct: false,
         );
         final comments = await received.timeout(const Duration(seconds: 3));
         expect(comments.map((c) => c.comment), ['Áo đỏ', 'Áo đỏ', 'Đầm trắng']);

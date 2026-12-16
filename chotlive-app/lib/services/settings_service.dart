@@ -8,6 +8,7 @@ class SettingsService extends ChangeNotifier {
       'ws://'
       '192.168.1.100:8080';
   String tiktokUniqueId = '';
+  bool directTikTok = true; // app tự kết nối TikTok, không cần Relay máy tính
   int paperWidthMm = 58; // 58 mm hoac 80 mm
   bool autoCutPaper = false; // Bat neu may in K80 co dao cat giay tu dong
   String savedPrinterMac = '';
@@ -27,6 +28,7 @@ class SettingsService extends ChangeNotifier {
         ('ws://'
             '192.168.1.100:8080');
     tiktokUniqueId = _prefs.getString('tiktokUniqueId') ?? '';
+    directTikTok = _prefs.getBool('directTikTok') ?? true;
     paperWidthMm = _prefs.getInt('paperWidthMm') ?? 58;
     autoCutPaper = _prefs.getBool('autoCutPaper') ?? false;
     savedPrinterMac = _prefs.getString('savedPrinterMac') ?? '';
@@ -75,6 +77,12 @@ class SettingsService extends ChangeNotifier {
     await _prefs.setString('tiktokUniqueId', tiktokUniqueId);
     await _prefs.setInt('paperWidthMm', paperWidthMm);
     await _prefs.setBool('autoCutPaper', autoCutPaper);
+    notifyListeners();
+  }
+
+  Future<void> saveDirectTikTok(bool value) async {
+    directTikTok = value;
+    await _prefs.setBool('directTikTok', value);
     notifyListeners();
   }
 
