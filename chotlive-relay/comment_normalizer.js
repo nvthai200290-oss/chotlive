@@ -9,6 +9,17 @@ function firstText(...values) {
   }
   return '';
 }
+// TikTok username (@id): letters, digits, '.', '_', max 24 chars.
+// Never use sec_uid (MS4wLj...), numeric user/room ids or other long codes.
+function pickUsername(...values) {
+  for (const value of values) {
+    if (typeof value !== 'string') continue;
+    const v = value.trim().replace(/^@+/, '');
+    if (!v || v.startsWith('MS4wLj') || /^\d{12,}$/.test(v)) continue;
+    if (/^[A-Za-z0-9._]{1,24}$/.test(v)) return v;
+  }
+  return '';
+}
 function normalizeChat(event, receivedAt = Date.now()) {
   if (!event || typeof event !== 'object') return null;
   const data = event.data && typeof event.data === 'object' && event.event === 'chat'
@@ -17,8 +28,8 @@ function normalizeChat(event, receivedAt = Date.now()) {
   const comment = firstText(data.content, data.comment, data.text, data.message?.content);
   if (!comment) return null;
 
-  const username = firstText(user.displayId, user.uniqueId, data.displayId,
-    data.uniqueId, data.unique_id).replace(/^@+/, '');
+  const username = pickUsername(user.uniqueId, user.displayId, data.uniqueId,
+    data.unique_id, data.displayId);
   const userId = firstText(user.id, user.userId, data.userId, data.user_id);
   const nickname = firstText(user.nickname, data.nickname, username) || 'Người xem TikTok';
   const msgId = firstText(data.common?.msgId, data.msgId, data.messageId, data.id)
@@ -33,4 +44,4 @@ function normalizeChat(event, receivedAt = Date.now()) {
     t_relay_recv: receivedAt,
   };
 }
-module.exports = { normalizeChat, firstText };
+module.exports = { normalizeChat, firstText, pickUsername };

@@ -42,3 +42,13 @@ test('never turn unrelated event into an empty comment', () => {
   assert.equal(normalizeChat({user:{displayId:'x'},content:''}),null);
   assert.equal(normalizeChat(null),null);
 });
+
+test('sec_uid / numeric ids are never shown as the TikTok @username', () => {
+  const x = normalizeChat({ user: { id: '7123456789012345678',
+    displayId: 'MS4wLjABAAAAabcdefghijklmnopqrstuvwxyz', uniqueId: 'thaonguyenstore',
+    nickname: 'Thảo Nguyên Store' }, content: '10' });
+  assert.equal(x.unique_id, 'thaonguyenstore');
+  const y = normalizeChat({ user: { id: '7123456789012345678',
+    displayId: 'MS4wLjABAAAAabcdefghijklmnopqrstuvwxyz', nickname: 'Khách' }, content: '10' });
+  assert.equal(y.unique_id, '');
+});

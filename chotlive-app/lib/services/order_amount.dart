@@ -107,11 +107,24 @@ DaySummary summarizeDay(List<PrintedTicket> tickets, DateTime day) {
   }
   final byAccount = <String, List<PrintedTicket>>{};
   for (final t in orders) {
-    byAccount.putIfAbsent(t.uniqueId, () => []).add(t);
+    byAccount
+        .putIfAbsent(
+          formatTikTokId(t.uniqueId).isEmpty
+              ? 'name:${t.nickname}'
+              : t.uniqueId,
+          () => [],
+        )
+        .add(t);
   }
   final accounts =
       byAccount.entries
-          .map((e) => AccountSummary(e.key, e.value.last.nickname, e.value))
+          .map(
+            (e) => AccountSummary(
+              e.value.last.uniqueId,
+              e.value.last.nickname,
+              e.value,
+            ),
+          )
           .toList()
         ..sort((a, b) {
           final byMoney = b.totalAmount.compareTo(a.totalAmount);

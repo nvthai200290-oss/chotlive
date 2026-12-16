@@ -51,6 +51,10 @@ class CommentSource extends ChangeNotifier {
       _reconnectDelayMs = 500;
       activeUniqueId = cleanId;
       _reconnectTimer?.cancel();
+      // Trực tiếp: mọi mốc thời gian đều theo đồng hồ điện thoại.
+      // Bỏ độ lệch đồng hồ cũ của relay (gây P95 = 60000 ms giả).
+      telemetry.clockOffsetMs = 0;
+      telemetry.reset();
       onLiveActiveChanged?.call(true);
       await _establishConnection();
       return;
@@ -198,9 +202,9 @@ class CommentSource extends ChangeNotifier {
     if (comment.isEmpty) return;
     final user = data['user'] is Map ? data['user'] as Map : const {};
     String text(Object? v) => v == null ? '' : '$v'.trim();
-    var username = text(user['displayId']);
-    if (username.isEmpty) username = text(user['uniqueId']);
-    username = username.replaceFirst(RegExp(r'^@+'), '');
+    // piratetok_live: 'uniqueId' = proto field 38 (username TikTok, vd thaonguyenstore).
+    // 'displayId' = field 46 là sec_uid (MS4wLjABAAAA...), KHÔNG phải username.
+    final username = pickTikTokUsername([text(user['uniqueId'])]);
     var userId = text(user['id']);
     if (userId == '0') userId = '';
     final nickname = text(user['nickname']);
@@ -208,9 +212,7 @@ class CommentSource extends ChangeNotifier {
     _comments.add(
       LiveComment(
         msgId: 'tt_${received}_${++_directSeq}',
-        uniqueId: username.isNotEmpty
-            ? username
-            : (userId.isNotEmpty ? 'UID $userId' : 'khach'),
+        uniqueId: username,
         userId: userId,
         nickname: nickname.isNotEmpty
             ? nickname
@@ -243,14 +245,12 @@ class CommentSource extends ChangeNotifier {
       final data = jsonDecode(raw) as Map<String, dynamic>;
       if (data['type'] == 'chat') {
         // No database, image rendering, or printing in the incoming comment path.
-        final username = '${data['unique_id'] ?? ''}'.trim();
+        final username = pickTikTokUsername(['${data['unique_id'] ?? ''}']);
         final userId = '${data['user_id'] ?? ''}'.trim();
         _comments.add(
           LiveComment(
             msgId: '${data['msg_id'] ?? received}',
-            uniqueId: username.isNotEmpty
-                ? username
-                : (userId.isNotEmpty ? 'UID $userId' : 'khach'),
+            uniqueId: username,
             userId: userId,
             nickname: '${data['nickname'] ?? 'Khách'}',
             comment: '${data['comment'] ?? ''}',
@@ -374,10 +374,26 @@ class CommentSource extends ChangeNotifier {
 }
 
 /// "@shop", "https://www.tiktok.com/@shop/live" -> "shop"
+/// Username TikTok hợp lệ: chữ, số, dấu chấm, gạch dưới, tối đa 24 ký tự.
+/// Loại bỏ sec_uid (MS4wLj...), UID số và mọi chuỗi mã kỹ thuật dài.
+final _usernamePattern = RegExp(r'^[A-Za-z0-9._]{1,24}$');
+String pickTikTokUsername(List<String> candidates) {
+  for (final raw in candidates) {
+    final v = raw.trim().replaceFirst(RegExp(r'^@+'), '');
+    if (v.isEmpty || v.startsWith('MS4wLj')) continue;
+    if (RegExp(r'^\d{12,}$').hasMatch(v)) continue; // userId/roomId
+    if (_usernamePattern.hasMatch(v)) return v;
+  }
+  return '';
+}
+
 String cleanTikTokId(String input) => input
     .trim()
     .replaceFirst(
-      RegExp(r'^https?://(www\.|m\.)?tiktok\.com/@', caseSensitive: false),
+      RegExp(
+        r'^(https?://)?(www\.|m\.|vt\.)?tiktok\.com/@',
+        caseSensitive: false,
+      ),
       '',
     )
     .replaceFirst(RegExp(r'[/?].*$'), '')

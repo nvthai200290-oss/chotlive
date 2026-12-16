@@ -43,19 +43,19 @@ void main() {
       t('m1', 'anh', 'Ánh', '10', at),
       t('m1', 'anh', 'Ánh', '10', at.add(const Duration(seconds: 5))), // in lại
       t('m2', 'anh', 'Ánh', '150k', at.add(const Duration(minutes: 1))),
-      t('m3', 'UID 778899', 'Bình', '200', at.add(const Duration(minutes: 2))),
+      t('m3', '', 'Bình', '200', at.add(const Duration(minutes: 2))),
       t('m4', 'cuong', 'Cường', '5', at.add(const Duration(minutes: 3))),
       t('old', 'anh', 'Ánh', '999', day.subtract(const Duration(hours: 1))),
     ];
     final s = summarizeDay(tickets, day);
     expect(s.orderCount, 4);
     expect(s.totalAmount, 10000 + 150000 + 200000 + 5000);
-    expect(s.accounts.map((a) => a.uniqueId), ['UID 778899', 'anh', 'cuong']);
+    expect(s.accounts.map((a) => a.uniqueId), ['', 'anh', 'cuong']);
     expect(s.accounts[1].orderCount, 2);
     expect(s.accounts[1].totalAmount, 160000);
     final csv = buildDayCsv(s);
     expect(csv, contains('Tổng tiền (đồng),365000'));
-    expect(csv, contains('1,Bình,UID 778899,1,200000'));
+    expect(csv, contains('1,Bình,,1,200000'));
     expect(csv, contains('@anh'));
   });
 

@@ -208,7 +208,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
     child: ExpansionTile(
       leading: CircleAvatar(child: Text('$rank')),
       title: Text(
-        '${a.nickname} (${formatTikTokId(a.uniqueId)})',
+        withTikTokId(a.nickname, a.uniqueId),
         style: const TextStyle(fontWeight: FontWeight.bold),
       ),
       subtitle: Text('${a.orderCount} đơn • ${formatVnd(a.totalAmount)}'),

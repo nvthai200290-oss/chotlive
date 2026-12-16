@@ -119,7 +119,12 @@ class ReceiptRenderer {
       chunks.add(
         Uint8List.fromList([
           0x1b, 0x64, 5, // ESC d 5: đẩy giấy qua dao cắt
-          if (cut) ...[0x1d, 0x56, 0x41, 0], // GS V 65 0: cắt đứt hẳn (full cut)
+          if (cut) ...[
+            0x1d,
+            0x56,
+            0x41,
+            0,
+          ], // GS V 65 0: cắt đứt hẳn (full cut)
         ]),
       );
       return chunks;

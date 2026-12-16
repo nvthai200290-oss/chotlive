@@ -344,10 +344,32 @@ class _MainShellState extends State<MainShell> {
 
   /// HỦY: bình luận chưa in thì ẩn khỏi danh sách; đã in thì hủy đơn
   /// (không tính tổng, xóa khỏi file). Luôn có HOÀN TÁC.
+  /// Xóa toàn bộ bình luận đang hiển thị, đặt lại số đo độ trễ và
+  /// kết nối lại phiên LIVE (nếu đang kết nối) để nhận bình luận mới nhất.
+  Future<void> _refreshComments() async {
+    final source = widget.commentSource;
+    final wasActive =
+        source.connectionState == 'connected' ||
+        source.connectionState == 'connecting';
+    setState(() {
+      _comments.clear();
+      _pendingFrame.clear();
+    });
+    widget.telemetry.reset();
+    if (!wasActive) return;
+    await source.disconnect();
+    if (!mounted) return;
+    await source.connect(
+      relayUrl: widget.settings.relayUrl,
+      uniqueId: _liveIdController.text,
+      direct: widget.settings.directTikTok,
+    );
+  }
+
   Future<void> _cancelComment(LiveComment item) async {
     final messenger = ScaffoldMessenger.of(context);
     messenger.hideCurrentSnackBar();
-    final who = '${item.nickname} (${formatTikTokId(item.uniqueId)})';
+    final who = withTikTokId(item.nickname, item.uniqueId);
     if (item.cancelled) {
       await widget.ticketService.restoreOrder(item);
       if (mounted) setState(() {});
@@ -449,6 +471,17 @@ class _MainShellState extends State<MainShell> {
                       isConnected || isConnecting ? 'NGẮT' : 'KẾT NỐI',
                     ),
                   ),
+                  const SizedBox(width: 6),
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.blueGrey.shade700,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                    ),
+                    onPressed: _refreshComments,
+                    icon: const Icon(Icons.refresh, size: 18),
+                    label: const Text('LÀM MỚI'),
+                  ),
                 ],
               ),
               const SizedBox(height: 4),
@@ -539,13 +572,16 @@ class _MainShellState extends State<MainShell> {
                                       ),
                                     ),
                                     // 2. ID ngắn gọn @...
-                                    Text(
-                                      formatTikTokId(item.uniqueId),
-                                      style: const TextStyle(
-                                        color: black,
-                                        fontSize: 14,
+                                    if (formatTikTokId(
+                                      item.uniqueId,
+                                    ).isNotEmpty)
+                                      Text(
+                                        formatTikTokId(item.uniqueId),
+                                        style: const TextStyle(
+                                          color: black,
+                                          fontSize: 14,
+                                        ),
                                       ),
-                                    ),
                                     const SizedBox(height: 4),
                                     // 3. Nội dung bình luận
                                     Text(
@@ -758,7 +794,7 @@ class _MainShellState extends State<MainShell> {
                     final dt = formatShortDateTime(t.createdAt);
                     return ListTile(
                       title: Text(
-                        '${t.cancelled ? '[ĐÃ HỦY] ' : ''}${t.nickname} (${formatTikTokId(t.uniqueId)})',
+                        '${t.cancelled ? '[ĐÃ HỦY] ' : ''}${withTikTokId(t.nickname, t.uniqueId)}',
                       ),
                       subtitle: Text(
                         '${t.comment}${t.amount > 0 ? ' = ${formatVnd(t.amount)}' : ''}\n${t.dispatchState} • $dt • ${t.printLatencyMs} ms',

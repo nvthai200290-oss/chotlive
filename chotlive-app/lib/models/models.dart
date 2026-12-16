@@ -68,8 +68,17 @@ class PrintedTicket {
   );
 }
 
-/// Shows `@username`, or `UID 123` when TikTok only supplied a numeric UID.
-String formatTikTokId(String id) => id.startsWith('UID ') ? id : '@$id';
+/// Hiển thị `@username`. Không có username thì để trống (không hiện mã kỹ thuật).
+String formatTikTokId(String id) {
+  final v = id.trim();
+  if (v.isEmpty ||
+      v.startsWith('UID ') ||
+      v == 'khach' ||
+      v.startsWith('MS4wLj')) {
+    return '';
+  }
+  return '@$v';
+}
 
 String formatHms(int ms) =>
     DateFormat('HH:mm:ss').format(DateTime.fromMillisecondsSinceEpoch(ms));
@@ -77,3 +86,9 @@ String formatShortDateTime(int ms) =>
     DateFormat('dd/MM HH:mm').format(DateTime.fromMillisecondsSinceEpoch(ms));
 String formatFullDateTime(DateTime dt) =>
     DateFormat('dd/MM/yyyy HH:mm:ss').format(dt);
+
+/// `Tên (@username)`, hoặc chỉ `Tên` khi không có username.
+String withTikTokId(String nickname, String uniqueId) {
+  final id = formatTikTokId(uniqueId);
+  return id.isEmpty ? nickname : '$nickname ($id)';
+}
