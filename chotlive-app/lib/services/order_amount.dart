@@ -84,7 +84,7 @@ class DaySummary {
 }
 
 /// Gom các phiếu trong ngày theo tài khoản TikTok.
-/// Mỗi bình luận (msg_id) tính 1 đơn, dù chạm in lại nhiều lần.
+/// Mỗi bình luận (msg_id) tính 1 đơn, dù chạm in lại nhiều lần. Bỏ đơn đã hủy.
 /// Sắp xếp tài khoản theo tổng tiền giảm dần, rồi số đơn.
 DaySummary summarizeDay(List<PrintedTicket> tickets, DateTime day) {
   final start = DateTime(day.year, day.month, day.day);
@@ -93,6 +93,7 @@ DaySummary summarizeDay(List<PrintedTicket> tickets, DateTime day) {
       tickets
           .where(
             (t) =>
+                !t.cancelled &&
                 t.createdAt >= start.millisecondsSinceEpoch &&
                 t.createdAt < end.millisecondsSinceEpoch,
           )

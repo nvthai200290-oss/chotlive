@@ -58,4 +58,30 @@ void main() {
     expect(csv, contains('1,Bình,UID 778899,1,200000'));
     expect(csv, contains('@anh'));
   });
+
+  test('cancelled orders are left out of totals and the file', () {
+    final day = DateTime(2026, 12, 16);
+    final at = day.add(const Duration(hours: 20));
+    PrintedTicket c(String msg, String id, bool cancelled) => PrintedTicket(
+      msgId: msg,
+      uniqueId: id,
+      nickname: id,
+      comment: '10',
+      createdAt: at.millisecondsSinceEpoch,
+      printLatencyMs: 1,
+      printSuccess: true,
+      amount: 10000,
+      cancelled: cancelled,
+    );
+    // 10 người cùng ghi "10": in 3 người, hủy 1 người.
+    final s = summarizeDay([
+      c('a', 'khach_a', false),
+      c('b', 'khach_b', true),
+      c('b', 'khach_b', false), // in lại sau khi hủy: tính lại
+      c('d', 'khach_d', true),
+    ], day);
+    expect(s.orderCount, 2);
+    expect(s.totalAmount, 20000);
+    expect(buildDayCsv(s), isNot(contains('@khach_d')));
+  });
 }

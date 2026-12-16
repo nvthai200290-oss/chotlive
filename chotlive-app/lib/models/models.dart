@@ -8,6 +8,7 @@ class LiveComment {
   int? tUiRender;
   int printCount = 0;
   String lastPrintStatus = '';
+  bool cancelled = false; // người bán đã bấm Hủy đơn
   LiveComment({
     required this.msgId,
     required this.uniqueId,
@@ -25,6 +26,7 @@ class PrintedTicket {
   final int createdAt, printLatencyMs;
   final int amount; // số tiền (đồng) đọc từ bình luận, 0 nếu không có
   final bool printSuccess;
+  final bool cancelled; // khách không chốt: không tính tổng, không vào file
   PrintedTicket({
     this.id,
     required this.msgId,
@@ -36,6 +38,7 @@ class PrintedTicket {
     required this.printSuccess,
     this.dispatchState = 'legacy',
     this.amount = 0,
+    this.cancelled = false,
   });
   Map<String, Object?> toMap() => {
     if (id != null) 'id': id,
@@ -48,6 +51,7 @@ class PrintedTicket {
     'print_success': printSuccess ? 1 : 0,
     'dispatch_state': dispatchState,
     'amount': amount,
+    'cancelled': cancelled ? 1 : 0,
   };
   factory PrintedTicket.fromMap(Map<String, Object?> m) => PrintedTicket(
     id: m['id'] as int?,
@@ -60,6 +64,7 @@ class PrintedTicket {
     printSuccess: m['print_success'] == 1,
     dispatchState: m['dispatch_state'] as String? ?? 'legacy',
     amount: (m['amount'] as num?)?.toInt() ?? 0,
+    cancelled: m['cancelled'] == 1,
   );
 }
 

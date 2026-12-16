@@ -5,17 +5,41 @@ import 'local_database.dart';
 import 'printer_service.dart';
 import 'telemetry_service.dart';
 import 'order_amount.dart';
+import 'order_file_service.dart';
 import 'printer_types.dart';
 
 class TicketService {
   final PrinterService printerService;
   final LocalDatabase localDatabase;
   final TelemetryService telemetryService;
+  final OrderFileService? orderFile;
   TicketService({
     required this.printerService,
     required this.localDatabase,
     required this.telemetryService,
+    this.orderFile,
   });
+
+  /// Khách không chốt: hủy mọi phiếu của bình luận này, cập nhật lại file.
+  Future<void> cancelOrder(LiveComment item) async {
+    item.cancelled = true;
+    await localDatabase.setCancelled(item.msgId, true);
+    await orderFile?.refreshDay(DateTime.now());
+  }
+
+  /// Hoàn tác hủy.
+  Future<void> restoreOrder(LiveComment item) async {
+    item.cancelled = false;
+    await localDatabase.setCancelled(item.msgId, false);
+    await orderFile?.refreshDay(DateTime.now());
+  }
+
+  Future<void> setTicketCancelled(PrintedTicket t, bool cancelled) async {
+    await localDatabase.setCancelled(t.msgId, cancelled);
+    await orderFile?.refreshDay(
+      DateTime.fromMillisecondsSinceEpoch(t.createdAt),
+    );
+  }
 
   /// Cham binh luan -> Tao phieu -> Gui lenh in ngay -> Luu SQLite bat dong bo.
   /// Khong chan trung: nguoi ban duoc phep cham lai cung 1 binh luan de in nhieu lan.
@@ -28,6 +52,7 @@ class TicketService {
     item.lastPrintStatus = 'printing';
     onStateChanged();
     final amount = parseOrderAmount(item.comment);
+    item.cancelled = false;
     final result = await printerService.dispatchTicket(
       nickname: item.nickname,
       uniqueId: item.uniqueId,
@@ -61,7 +86,10 @@ class TicketService {
       amount: amount,
     );
     unawaited(
-      localDatabase.insertTicket(ticket).catchError((Object error) => -1),
+      localDatabase
+          .insertTicket(ticket)
+          .catchError((Object error) => -1)
+          .then((_) => orderFile?.refreshDay(now)),
     );
     return printedOk;
   }

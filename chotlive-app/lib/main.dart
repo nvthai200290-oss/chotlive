@@ -11,6 +11,7 @@ import 'services/settings_service.dart';
 import 'services/telemetry_service.dart';
 import 'services/ticket_service.dart';
 import 'services/order_amount.dart';
+import 'services/order_file_service.dart';
 import 'widgets/order_summary_screen.dart';
 import 'widgets/quick_settings.dart';
 import 'widgets/template_settings.dart';
@@ -25,10 +26,15 @@ void main() async {
   final telemetry = TelemetryService();
   final commentSource = CommentSource(telemetry: telemetry);
   final printerService = PrinterService(settings: settings);
+  final orderFile = OrderFileService(
+    db: localDb,
+    bridge: printerService.bridge,
+  );
   final ticketService = TicketService(
     printerService: printerService,
     localDatabase: localDb,
     telemetryService: telemetry,
+    orderFile: orderFile,
   );
   unawaited(printerService.autoReconnectSavedPrinter());
   runApp(
@@ -307,6 +313,7 @@ class _MainShellState extends State<MainShell> {
         return OrderSummaryScreen(
           db: widget.localDb,
           bridge: widget.printerService.bridge,
+          orderFile: widget.ticketService.orderFile,
         );
       default:
         return _buildLiveCommentScreen();
@@ -314,6 +321,66 @@ class _MainShellState extends State<MainShell> {
   }
 
   // 1. MAN HINH BINH LUAN TIKTOK LIVE
+  void _printComment(LiveComment item) {
+    widget.ticketService.tapAndPrintImmediately(
+      item,
+      onStateChanged: () {
+        if (mounted) setState(() {});
+      },
+    );
+  }
+
+  /// HỦY: bình luận chưa in thì ẩn khỏi danh sách; đã in thì hủy đơn
+  /// (không tính tổng, xóa khỏi file). Luôn có HOÀN TÁC.
+  Future<void> _cancelComment(LiveComment item) async {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    final who = '${item.nickname} (${formatTikTokId(item.uniqueId)})';
+    if (item.cancelled) {
+      await widget.ticketService.restoreOrder(item);
+      if (mounted) setState(() {});
+      messenger.showSnackBar(
+        SnackBar(content: Text('Đã khôi phục đơn của $who')),
+      );
+      return;
+    }
+    if (item.printCount == 0) {
+      final index = _comments.indexOf(item);
+      if (index < 0) return;
+      setState(() => _comments.removeAt(index));
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('Đã xóa bình luận của $who'),
+          action: SnackBarAction(
+            label: 'HOÀN TÁC',
+            onPressed: () {
+              if (!mounted) return;
+              setState(
+                () => _comments.insert(index.clamp(0, _comments.length), item),
+              );
+            },
+          ),
+        ),
+      );
+      return;
+    }
+    await widget.ticketService.cancelOrder(item);
+    if (!mounted) return;
+    setState(() {});
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text('Đã hủy đơn của $who. Không tính vào tổng và file.'),
+        action: SnackBarAction(
+          label: 'HOÀN TÁC',
+          onPressed: () async {
+            await widget.ticketService.restoreOrder(item);
+            if (mounted) setState(() {});
+          },
+        ),
+      ),
+    );
+  }
+
   Widget _buildLiveCommentScreen() {
     final isConnected = widget.commentSource.connectionState == 'connected';
     final isConnecting = widget.commentSource.connectionState == 'connecting';
@@ -425,6 +492,9 @@ class _MainShellState extends State<MainShell> {
                     if (item.lastPrintStatus == 'error') {
                       cardColor = const Color(0xFF4A151B);
                     }
+                    if (item.cancelled) {
+                      cardColor = const Color(0xFF2A2A2A);
+                    }
                     return Card(
                       color: cardColor,
                       margin: const EdgeInsets.symmetric(
@@ -432,14 +502,7 @@ class _MainShellState extends State<MainShell> {
                         vertical: 4,
                       ),
                       child: InkWell(
-                        onTap: () {
-                          widget.ticketService.tapAndPrintImmediately(
-                            item,
-                            onStateChanged: () {
-                              if (mounted) setState(() {});
-                            },
-                          );
-                        },
+                        onTap: () => _printComment(item),
                         child: Padding(
                           padding: const EdgeInsets.all(12),
                           child: Row(
@@ -478,21 +541,63 @@ class _MainShellState extends State<MainShell> {
                                 ),
                               ),
                               const SizedBox(width: 8),
-                              Text(
-                                item.printCount > 0
-                                    ? 'ĐÃ GỬI (${item.printCount})'
-                                    : item.lastPrintStatus == 'shared'
-                                    ? 'ĐÃ CHIA SẺ'
-                                    : item.lastPrintStatus == 'blocked'
-                                    ? 'CHƯA GỬI'
-                                    : 'CHẠM IN',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 12,
-                                  color: item.printCount > 0
-                                      ? Colors.greenAccent
-                                      : Colors.white70,
-                                ),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Text(
+                                    item.cancelled
+                                        ? 'ĐÃ HỦY'
+                                        : item.printCount > 0
+                                        ? 'ĐÃ IN (${item.printCount})'
+                                        : item.lastPrintStatus == 'shared'
+                                        ? 'ĐÃ CHIA SẺ'
+                                        : item.lastPrintStatus == 'blocked'
+                                        ? 'CHƯA GỬI'
+                                        : '',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 12,
+                                      color: item.cancelled
+                                          ? Colors.redAccent
+                                          : item.printCount > 0
+                                          ? Colors.greenAccent
+                                          : Colors.white70,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      FilledButton.icon(
+                                        style: FilledButton.styleFrom(
+                                          visualDensity: VisualDensity.compact,
+                                        ),
+                                        icon: const Icon(Icons.print, size: 18),
+                                        label: const Text('IN'),
+                                        onPressed: () => _printComment(item),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      OutlinedButton.icon(
+                                        style: OutlinedButton.styleFrom(
+                                          visualDensity: VisualDensity.compact,
+                                          foregroundColor: item.cancelled
+                                              ? Colors.white
+                                              : Colors.redAccent,
+                                        ),
+                                        icon: Icon(
+                                          item.cancelled
+                                              ? Icons.undo
+                                              : Icons.delete_outline,
+                                          size: 18,
+                                        ),
+                                        label: Text(
+                                          item.cancelled ? 'KHÔI PHỤC' : 'HỦY',
+                                        ),
+                                        onPressed: () => _cancelComment(item),
+                                      ),
+                                    ],
+                                  ),
+                                ],
                               ),
                             ],
                           ),
@@ -626,12 +731,26 @@ class _MainShellState extends State<MainShell> {
                     final dt = formatShortDateTime(t.createdAt);
                     return ListTile(
                       title: Text(
-                        '${t.nickname} (${formatTikTokId(t.uniqueId)})',
+                        '${t.cancelled ? '[ĐÃ HỦY] ' : ''}${t.nickname} (${formatTikTokId(t.uniqueId)})',
                       ),
                       subtitle: Text(
                         '${t.comment}${t.amount > 0 ? ' = ${formatVnd(t.amount)}' : ''}\n${t.dispatchState} • $dt • ${t.printLatencyMs} ms',
                       ),
                       isThreeLine: true,
+                      leading: IconButton(
+                        tooltip: t.cancelled ? 'Khôi phục đơn' : 'Hủy đơn',
+                        icon: Icon(
+                          t.cancelled ? Icons.undo : Icons.delete_outline,
+                          color: t.cancelled ? Colors.white : Colors.redAccent,
+                        ),
+                        onPressed: () async {
+                          await widget.ticketService.setTicketCancelled(
+                            t,
+                            !t.cancelled,
+                          );
+                          setLocal(() {});
+                        },
+                      ),
                       trailing: ElevatedButton(
                         onPressed: () =>
                             widget.printerService.enqueueTicketPrint(

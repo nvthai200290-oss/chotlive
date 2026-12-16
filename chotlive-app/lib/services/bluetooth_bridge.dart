@@ -35,6 +35,19 @@ class BluetoothBridge {
         'name': fileName,
         'mime': mimeType,
       });
+
+  /// Ghi đè tệp vào Tải xuống/CHOTLIVE. Trả về đường dẫn hiển thị.
+  Future<String> saveDownload(
+    Uint8List bytes,
+    String fileName,
+    String mimeType,
+  ) async =>
+      await channel.invokeMethod<String>('saveDownload', {
+        'bytes': bytes,
+        'name': fileName,
+        'mime': mimeType,
+      }) ??
+      fileName;
   Future<void> sharePng(List<Uint8List> images) =>
       channel.invokeMethod<void>('sharePng', {'images': images});
 }

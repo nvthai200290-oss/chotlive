@@ -9,7 +9,7 @@ class LocalDatabase {
     final dbPath = join(dbDir, 'chotlive_v2.db');
     _db = await openDatabase(
       dbPath,
-      version: 3,
+      version: 4,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE tickets (
@@ -22,7 +22,8 @@ class LocalDatabase {
             print_latency_ms INTEGER,
             print_success INTEGER,
             dispatch_state TEXT NOT NULL DEFAULT 'legacy',
-            amount INTEGER NOT NULL DEFAULT 0
+            amount INTEGER NOT NULL DEFAULT 0,
+            cancelled INTEGER NOT NULL DEFAULT 0
           )
         ''');
         await db.execute(
@@ -38,6 +39,11 @@ class LocalDatabase {
         if (oldVersion < 3) {
           await db.execute(
             'ALTER TABLE tickets ADD COLUMN amount INTEGER NOT NULL DEFAULT 0',
+          );
+        }
+        if (oldVersion < 4) {
+          await db.execute(
+            'ALTER TABLE tickets ADD COLUMN cancelled INTEGER NOT NULL DEFAULT 0',
           );
         }
       },
@@ -86,6 +92,17 @@ class LocalDatabase {
       orderBy: 'created_at ASC',
     );
     return rows.map(PrintedTicket.fromMap).toList();
+  }
+
+  /// Hủy (hoặc khôi phục) mọi phiếu của một bình luận.
+  Future<int> setCancelled(String msgId, bool cancelled) async {
+    if (_db == null || msgId.isEmpty) return 0;
+    return _db!.update(
+      'tickets',
+      {'cancelled': cancelled ? 1 : 0},
+      where: 'msg_id = ?',
+      whereArgs: [msgId],
+    );
   }
 
   Future<int> countTickets() async {

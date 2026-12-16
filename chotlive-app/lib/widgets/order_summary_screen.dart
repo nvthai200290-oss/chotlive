@@ -7,12 +7,19 @@ import '../models/models.dart';
 import '../services/bluetooth_bridge.dart';
 import '../services/local_database.dart';
 import '../services/order_amount.dart';
+import '../services/order_file_service.dart';
 
 /// Nút "Tổng hợp": tổng đơn, tổng tiền trong ngày và theo từng tài khoản TikTok.
 class OrderSummaryScreen extends StatefulWidget {
   final LocalDatabase db;
   final BluetoothBridge bridge;
-  const OrderSummaryScreen({super.key, required this.db, required this.bridge});
+  final OrderFileService? orderFile;
+  const OrderSummaryScreen({
+    super.key,
+    required this.db,
+    required this.bridge,
+    this.orderFile,
+  });
   @override
   State<OrderSummaryScreen> createState() => _OrderSummaryScreenState();
 }
@@ -113,10 +120,53 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
               style: const TextStyle(fontSize: 12, color: Colors.white70),
             ),
             const SizedBox(height: 8),
-            ElevatedButton.icon(
-              icon: const Icon(Icons.file_download),
-              label: const Text('XUẤT FILE EXCEL (CSV)'),
-              onPressed: s.orderCount == 0 ? null : () => _export(s),
+            if (widget.orderFile != null)
+              ListenableBuilder(
+                listenable: widget.orderFile!,
+                builder: (context, _) {
+                  final f = widget.orderFile!;
+                  return Text(
+                    f.lastError.isNotEmpty
+                        ? 'Chưa ghi được file tự động: ${f.lastError}'
+                        : 'File tự cập nhật sau mỗi lần in/hủy: Tải xuống/CHOTLIVE/${OrderFileService.fileNameFor(_day)}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: f.lastError.isNotEmpty
+                          ? Colors.orangeAccent
+                          : Colors.white70,
+                    ),
+                  );
+                },
+              ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: ElevatedButton.icon(
+                    icon: const Icon(Icons.share),
+                    label: const Text('GỬI FILE EXCEL'),
+                    onPressed: s.orderCount == 0 ? null : () => _export(s),
+                  ),
+                ),
+                if (widget.orderFile != null) ...[
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.save_alt),
+                      label: const Text('LƯU LẠI FILE'),
+                      onPressed: () async {
+                        await widget.orderFile!.refreshDay(_day);
+                        final f = widget.orderFile!;
+                        _message(
+                          f.lastError.isEmpty
+                              ? 'Đã lưu ${f.lastPath}'
+                              : 'Lỗi: ${f.lastError}',
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ],
             ),
             const SizedBox(height: 12),
             if (s.accounts.isEmpty)

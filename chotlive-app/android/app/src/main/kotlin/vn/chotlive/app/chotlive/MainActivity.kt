@@ -7,6 +7,7 @@ import android.bluetooth.le.*
 import android.content.*
 import android.content.pm.PackageManager
 import android.os.*
+import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
@@ -44,6 +45,7 @@ class MainActivity : FlutterActivity() {
                         "inspect" -> inspect(call, result)
                         "sharePng" -> share(call, result)
                         "shareFile" -> shareFile(call, result)
+                        "saveDownload" -> saveDownload(call, result)
                         "openSettings" -> {
                             startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
                             result.success(null)
@@ -242,6 +244,37 @@ class MainActivity : FlutterActivity() {
         }
         startActivity(Intent.createChooser(intent, "Chọn ứng dụng in — cần bấm in trong ứng dụng nhận"))
         result.success(null) // Handoff launched, NOT a print acknowledgement.
+    }
+    /** Ghi (đè) tệp vào Tải xuống/CHOTLIVE để người bán mở bằng Excel/Sheets. */
+    private fun saveDownload(call: MethodCall, result: MethodChannel.Result) {
+        val bytes = call.argument<ByteArray>("bytes") ?: throw IllegalArgumentException("Missing file")
+        val name = (call.argument<String>("name") ?: "chotlive.csv").replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val mime = call.argument<String>("mime") ?: "text/csv"
+        require(bytes.size <= 20 * 1024 * 1024) { "File too large" }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+            val relPath = Environment.DIRECTORY_DOWNLOADS + "/CHOTLIVE/"
+            val existing = contentResolver.query(
+                collection,
+                arrayOf(MediaStore.MediaColumns._ID),
+                "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND ${MediaStore.MediaColumns.RELATIVE_PATH}=?",
+                arrayOf(name, relPath),
+                null
+            )?.use { c -> if (c.moveToFirst()) ContentUris.withAppendedId(collection, c.getLong(0)) else null }
+            val uri = existing ?: contentResolver.insert(collection, ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, relPath)
+            }) ?: throw IllegalStateException("Cannot create download file")
+            contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) }
+                ?: throw IllegalStateException("Cannot write download file")
+            result.success("Tải xuống/CHOTLIVE/$name")
+        } else {
+            val dir = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "CHOTLIVE").apply { mkdirs() }
+            val file = File(dir, name)
+            file.writeBytes(bytes)
+            result.success(file.absolutePath)
+        }
     }
     private fun shareFile(call: MethodCall, result: MethodChannel.Result) {
         val bytes = call.argument<ByteArray>("bytes") ?: throw IllegalArgumentException("Missing file")
