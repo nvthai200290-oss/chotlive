@@ -119,7 +119,7 @@ class ReceiptRenderer {
       chunks.add(
         Uint8List.fromList([
           0x1b, 0x64, 5, // ESC d 5: đẩy giấy qua dao cắt
-          if (cut) ...[0x1d, 0x56, 0x42, 0], // GS V 66 0: cắt
+          if (cut) ...[0x1d, 0x56, 0x41, 0], // GS V 65 0: cắt đứt hẳn (full cut)
         ]),
       );
       return chunks;
@@ -144,7 +144,7 @@ class ReceiptRenderer {
     ...'CHOTLIVE TEST\n'.codeUnits,
     ...'Ket noi may in OK\n'.codeUnits,
     0x1b, 0x64, 5,
-    if (cut) ...[0x1d, 0x56, 0x42, 0],
+    if (cut) ...[0x1d, 0x56, 0x41, 0],
   ]);
 
   /// Fixed-height labels: fit the whole receipt on one image, never crop text.
