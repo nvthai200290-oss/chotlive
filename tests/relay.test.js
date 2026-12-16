@@ -9,7 +9,7 @@ function fixture(networkInterfaces=()=>({})){
   class Server extends EventEmitter{constructor(options){super();server=this;this.options=options;}}
   class TikTok extends EventEmitter{
     constructor(id,options){super();this.id=id;this.options=options;connection=this;}
-    connect(){return Promise.resolve({roomId:'test-room'});}
+    connect(roomId){this.connectRoom=roomId;return Promise.resolve({roomId:'test-room'});}
     disconnect(){}
   }
   const text=fs.readFileSync(path.join(__dirname,'../chotlive-relay/relay.js'),'utf8');
@@ -51,4 +51,15 @@ test('relay keeps listening when the host denies LAN interface enumeration',()=>
   f.socket.emit('message',Buffer.from('{"action":"ping","client_ts":456}'));
   const pong=f.socket.sent.find(m=>m.type==='pong');
   assert.equal(pong.client_ts,456);
+});
+
+test('relay reuses the room id when rejoining the same LIVE and skips extra lookups',async()=>{
+  const f=fixture();
+  f.socket.emit('message',Buffer.from(JSON.stringify({action:'connect',uniqueId:'@shop'})));
+  assert.equal(f.connection.options.fetchRoomInfoOnConnect,false);
+  assert.equal(f.connection.connectRoom,undefined);
+  await new Promise(r=>setImmediate(r));
+  f.socket.emit('message',Buffer.from(JSON.stringify({action:'connect',uniqueId:'shop'})));
+  await new Promise(r=>setImmediate(r));
+  assert.equal(f.connection.connectRoom,'test-room');
 });

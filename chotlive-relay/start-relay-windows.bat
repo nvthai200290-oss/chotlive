@@ -4,7 +4,7 @@ title CHOTLIVE Relay v2.1
 cd /d "%~dp0"
 where node >nul 2>&1
 if errorlevel 1 (
-  echo [LOI] Chua co Node.js 20 tro len.
+  echo [LOI] Chua co Node.js 22 LTS tro len.
   echo Cai Node.js LTS tai https://nodejs.org/en/download
   start "" "https://nodejs.org/en/download"
   pause

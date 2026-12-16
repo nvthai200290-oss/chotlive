@@ -12,6 +12,7 @@ class CommentSource extends ChangeNotifier {
   Timer? _reconnectTimer, _pingTimer, _liveRetryTimer;
   bool _manualDisconnect = true, _disposed = false;
   int _generation = 0;
+  int _reconnectDelayMs = 500; // 0,5 s -> 5 s, về 0,5 s khi nối lại được
   String connectionState = 'idle';
   String statusMessage = 'Chưa kết nối phiên TikTok LIVE';
   String activeRelayUrl = '', activeUniqueId = '';
@@ -38,6 +39,7 @@ class CommentSource extends ChangeNotifier {
       return;
     }
     _manualDisconnect = false;
+    _reconnectDelayMs = 500;
     activeRelayUrl = relayUrl.trim();
     activeUniqueId = cleanId;
     _reconnectTimer?.cancel();
@@ -62,6 +64,7 @@ class CommentSource extends ChangeNotifier {
       }
       ws.pingInterval = const Duration(seconds: 15);
       _ws = ws;
+      _reconnectDelayMs = 500;
       _wsSub = ws.listen(
         (data) {
           if (generation == _generation) _onRawFrame(data);
@@ -181,7 +184,9 @@ class CommentSource extends ChangeNotifier {
     statusMessage = reason;
     _notify();
     _reconnectTimer?.cancel();
-    _reconnectTimer = Timer(const Duration(milliseconds: 2500), () {
+    final delay = _reconnectDelayMs;
+    _reconnectDelayMs = (_reconnectDelayMs * 2).clamp(500, 5000);
+    _reconnectTimer = Timer(Duration(milliseconds: delay), () {
       if (!_disposed && !_manualDisconnect) unawaited(_establishConnection());
     });
   }

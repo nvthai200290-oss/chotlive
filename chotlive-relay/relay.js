@@ -13,6 +13,9 @@ const PORT = Number(process.env.PORT || 8080);
 const VERSION = '2.1.0';
 const wss = new WebSocketServer({ host: '0.0.0.0', port: PORT, perMessageDeflate: false });
 let serial = 0;
+// account -> roomId of the LIVE we last joined. Rejoining the same LIVE skips
+// the room lookup (one less round trip to TikTok). Cleared if it stops working.
+const roomCache = new Map();
 
 function lanAddresses() {
   // Listing LAN addresses is optional; restricted hosts must still start the relay.
@@ -84,7 +87,13 @@ wss.on('connection', (socket, request) => {
     let instance;
     try {
       if (!Connection) throw new Error('Thư viện TikTok chưa hỗ trợ kết nối LIVE.');
-      const options = { processInitialData: false, enableExtendedGiftInfo: false };
+      // Skip work that does not deliver comments: no chat history, no gift list,
+      // no extra room-info request before joining.
+      const options = {
+        processInitialData: false,
+        enableExtendedGiftInfo: false,
+        fetchRoomInfoOnConnect: false,
+      };
       if (process.env.TIKTOK_SIGN_API_KEY) options.signApiKey = process.env.TIKTOK_SIGN_API_KEY;
       instance = new Connection(account, options);
       live = instance;
@@ -121,14 +130,30 @@ wss.on('connection', (socket, request) => {
       if (/websocket upgrade/i.test(message)) return;
       status('error', 'Lỗi TikTok LIVE: ' + message);
     });
-    Promise.resolve().then(() => instance.connect())
+    const startedAt = Date.now();
+    const cachedRoom = roomCache.get(account);
+    Promise.resolve().then(() => instance.connect(cachedRoom))
       .then((state) => {
+        const roomId = String(state?.roomId || cachedRoom || '');
+        if (roomId) roomCache.set(account, roomId);
+        const ms = Date.now() - startedAt;
+        console.log('[CONNECTED] @' + account + ' room ' + (roomId || '?') + ' in ' + ms + ' ms');
         if (id === generation) status('connected', 'Đang nhận bình luận mới từ @' + account +
-          ' (phòng ' + String(state?.roomId || '?') + ')');
+          ' (phòng ' + (roomId || '?') + ', ' + ms + ' ms)');
       })
       .catch((err) => {
+        const message = err?.message || String(err);
+        console.error('[CONNECT ERROR] @' + account + ' after ' + (Date.now() - startedAt) + ' ms: ' + message);
+        if (cachedRoom) {
+          // The saved room may be an old LIVE: forget it and look the room up again.
+          roomCache.delete(account);
+          if (id === generation) {
+            socket.emit('message', Buffer.from(JSON.stringify({ action: 'connect', uniqueId: account })));
+          }
+          return;
+        }
         if (id === generation)
-          status('error', 'Không kết nối được TikTok LIVE @' + account + ': ' + (err?.message || err));
+          status('error', 'Không kết nối được TikTok LIVE @' + account + ': ' + message);
       });
   });
   socket.on('close', cleanup);

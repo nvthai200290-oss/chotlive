@@ -2,7 +2,7 @@
 
 ## Cài và chạy trên Windows (mạng LAN)
 1. Tải gói CHOTLIVE-Relay-v2.1-Windows trên GitHub Actions, giải nén toàn bộ.
-2. Cài Node.js LTS 20+ một lần nếu máy chưa có (https://nodejs.org).
+2. Cài Node.js 22 LTS trở lên một lần nếu máy chưa có (https://nodejs.org).
 3. Nháy đúp **start-relay-windows.bat**. Cửa sổ máy chủ phải tiếp tục mở.
 4. Đọc dòng **APP RELAY URL: ws://IP_MAY_TINH:8080**.
 5. Trên CHOTLIVE Android mở Thiết lập nhanh, điền đúng URL trên, lưu.
