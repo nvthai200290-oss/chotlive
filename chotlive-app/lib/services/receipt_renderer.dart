@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 // Keep compatibility with Flutter before the Material package split.
@@ -79,39 +80,72 @@ class ReceiptRenderer {
     }
   }
 
-  Future<Uint8List> escPos(ReceiptData r, int width, bool cut) async {
+  /// Rows per raster band. Small bands keep the printer's receive buffer from
+  /// overflowing (WiFi/BT modules can drop bytes on one huge image, which
+  /// prints a long blank strip and loses the cut command).
+  static const bandRows = 48;
+
+  /// ESC/POS job split into pieces: [init, band 1, band 2, …, feed + cut].
+  Future<List<Uint8List>> escPosChunks(
+    ReceiptData r,
+    int width,
+    bool cut,
+  ) async {
     final image = await render(r, width);
     try {
       final rgba = (await image.toByteData(
         format: ui.ImageByteFormat.rawRgba,
       ))!;
+      final height = image.height;
       final packed = await compute(packMonochrome, {
         'width': width,
-        'height': image.height,
+        'height': height,
         'rgba': rgba.buffer.asUint8List(),
       });
       final stride = (width + 7) ~/ 8;
-      return Uint8List.fromList([
-        0x1b,
-        0x40,
-        0x1d,
-        0x76,
-        0x30,
-        0,
-        stride & 255,
-        stride >> 8,
-        image.height & 255,
-        image.height >> 8,
-        ...packed,
-        0x1b,
-        0x64,
-        4,
-        if (cut) ...[0x1d, 0x56, 0x42, 0],
-      ]);
+      final chunks = <Uint8List>[
+        Uint8List.fromList(const [0x1b, 0x40]), // ESC @ khởi tạo
+      ];
+      for (var top = 0; top < height; top += bandRows) {
+        final rows = (height - top) < bandRows ? height - top : bandRows;
+        final band = BytesBuilder(copy: false)
+          ..add([0x1d, 0x76, 0x30, 0, stride & 255, stride >> 8])
+          ..add([rows & 255, rows >> 8])
+          ..add(
+            Uint8List.sublistView(packed, top * stride, (top + rows) * stride),
+          );
+        chunks.add(band.takeBytes());
+      }
+      chunks.add(
+        Uint8List.fromList([
+          0x1b, 0x64, 5, // ESC d 5: đẩy giấy qua dao cắt
+          if (cut) ...[0x1d, 0x56, 0x42, 0], // GS V 66 0: cắt
+        ]),
+      );
+      return chunks;
     } finally {
       image.dispose();
     }
   }
+
+  Future<Uint8List> escPos(ReceiptData r, int width, bool cut) async {
+    final b = BytesBuilder(copy: false);
+    for (final c in await escPosChunks(r, width, cut)) {
+      b.add(c);
+    }
+    return b.takeBytes();
+  }
+
+  /// Short ASCII test with the printer's own font: no image. If this prints
+  /// but the receipt does not, the problem is the image data, not the link.
+  static Uint8List textSelfTest(bool cut) => Uint8List.fromList([
+    0x1b, 0x40,
+    0x1b, 0x61, 1, // căn giữa
+    ...'CHOTLIVE TEST\n'.codeUnits,
+    ...'Ket noi may in OK\n'.codeUnits,
+    0x1b, 0x64, 5,
+    if (cut) ...[0x1d, 0x56, 0x42, 0],
+  ]);
 
   /// Fixed-height labels: fit the whole receipt on one image, never crop text.
   /// User may increase height or reduce font size if scaled text is too small.

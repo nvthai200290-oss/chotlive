@@ -494,22 +494,27 @@ class _MainShellState extends State<MainShell> {
                   itemCount: _comments.length,
                   itemBuilder: (context, index) {
                     final item = _comments[index];
-                    final timeStr = formatHms(item.tAppRecv);
-                    Color cardColor = const Color(0xFF1E232D);
+                    // Nền trắng, chữ đen. Trạng thái chỉ thể hiện bằng viền.
+                    Color border = Colors.black26;
                     if (item.lastPrintStatus == 'printing') {
-                      cardColor = const Color(0xFF4A3B00);
+                      border = Colors.amber.shade700;
                     }
                     if (item.lastPrintStatus == 'transmitted') {
-                      cardColor = const Color(0xFF123524);
+                      border = Colors.green.shade700;
                     }
                     if (item.lastPrintStatus == 'error') {
-                      cardColor = const Color(0xFF4A151B);
+                      border = Colors.red.shade700;
                     }
-                    if (item.cancelled) {
-                      cardColor = const Color(0xFF2A2A2A);
-                    }
+                    if (item.cancelled) border = Colors.black54;
+                    final amount = parseOrderAmount(item.comment);
+                    const black = Colors.black;
                     return Card(
-                      color: cardColor,
+                      color: Colors.white,
+                      surfaceTintColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        side: BorderSide(color: border, width: 2),
+                      ),
                       margin: const EdgeInsets.symmetric(
                         horizontal: 8,
                         vertical: 4,
@@ -524,30 +529,43 @@ class _MainShellState extends State<MainShell> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
+                                    // 1. Tên tài khoản
                                     Text(
-                                      '${item.nickname} (${formatTikTokId(item.uniqueId)}) • $timeStr',
+                                      item.nickname,
                                       style: const TextStyle(
                                         fontWeight: FontWeight.bold,
-                                        color: Colors.cyanAccent,
+                                        color: black,
+                                        fontSize: 16,
+                                      ),
+                                    ),
+                                    // 2. ID ngắn gọn @...
+                                    Text(
+                                      formatTikTokId(item.uniqueId),
+                                      style: const TextStyle(
+                                        color: black,
                                         fontSize: 14,
                                       ),
                                     ),
                                     const SizedBox(height: 4),
+                                    // 3. Nội dung bình luận
                                     Text(
                                       item.comment,
-                                      style: const TextStyle(
-                                        fontSize: 18,
+                                      style: TextStyle(
+                                        fontSize: 19,
                                         fontWeight: FontWeight.w600,
-                                        color: Colors.white,
+                                        color: black,
+                                        decoration: item.cancelled
+                                            ? TextDecoration.lineThrough
+                                            : null,
                                       ),
                                     ),
-                                    if (parseOrderAmount(item.comment) > 0)
+                                    if (amount > 0)
                                       Text(
-                                        '= ${formatVnd(parseOrderAmount(item.comment))}',
+                                        '= ${formatVnd(amount)}',
                                         style: const TextStyle(
                                           fontSize: 15,
                                           fontWeight: FontWeight.bold,
-                                          color: Colors.greenAccent,
+                                          color: black,
                                         ),
                                       ),
                                   ],
@@ -567,14 +585,10 @@ class _MainShellState extends State<MainShell> {
                                         : item.lastPrintStatus == 'blocked'
                                         ? 'CHƯA GỬI'
                                         : '',
-                                    style: TextStyle(
+                                    style: const TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 12,
-                                      color: item.cancelled
-                                          ? Colors.redAccent
-                                          : item.printCount > 0
-                                          ? Colors.greenAccent
-                                          : Colors.white70,
+                                      color: black,
                                     ),
                                   ),
                                   const SizedBox(height: 4),

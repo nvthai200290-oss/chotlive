@@ -104,29 +104,53 @@ class WifiEscPosPrinterService {
     return connect(host, port);
   }
 
+  /// Gửi từng dải ảnh rồi chờ máy in kịp in (200 mm/s ≈ 1.600 dòng/giây),
+  /// để bộ đệm WiFi của máy không tràn và lệnh cắt không bị mất.
+  /// Trả về số phần đã gửi xong (bằng chunks.length khi thành công).
+  Future<int> _sendChunks(Socket socket, List<Uint8List> chunks) async {
+    var sent = 0;
+    try {
+      for (final c in chunks) {
+        socket.add(c);
+        await socket.flush().timeout(writeTimeout);
+        sent++;
+        if (c.length > 64) {
+          await Future<void>.delayed(const Duration(milliseconds: 25));
+        }
+      }
+    } catch (_) {
+      _drop(socket);
+    }
+    return sent;
+  }
+
   Future<PrintDispatch> print(
     ReceiptData receipt,
     int widthMm,
     bool cut,
   ) async {
-    final bytes = await renderer.escPos(
+    final chunks = await renderer.escPosChunks(
       receipt,
       widthMm == 80 ? 576 : 384,
       cut,
     );
+    return _sendJob(chunks, 'Đã gửi phiếu tới K200W qua WiFi.');
+  }
+
+  /// In vài dòng chữ bằng font của máy (không dùng ảnh) để kiểm tra kết nối.
+  Future<PrintDispatch> printTextTest(bool cut) => _sendJob([
+    ReceiptRenderer.textSelfTest(cut),
+  ], 'Đã gửi trang thử chữ tới K200W.');
+
+  Future<PrintDispatch> _sendJob(List<Uint8List> chunks, String okText) async {
     for (var attempt = 0; attempt < 2; attempt++) {
       if (_socket == null && !await connect(_host, _port)) break;
-      final socket = _socket!;
-      try {
-        socket.add(bytes);
-        await socket.flush().timeout(writeTimeout);
-        return const PrintDispatch(
-          DispatchState.transmitted,
-          'Đã gửi phiếu tới K200W qua WiFi.',
-        );
-      } catch (_) {
-        _drop(socket);
+      final sent = await _sendChunks(_socket!, chunks);
+      if (sent == chunks.length) {
+        return PrintDispatch(DispatchState.transmitted, okText);
       }
+      // Đã in dở thì không gửi lại, tránh in trùng nửa phiếu.
+      if (sent > 0) break;
     }
     return const PrintDispatch(
       DispatchState.failed,

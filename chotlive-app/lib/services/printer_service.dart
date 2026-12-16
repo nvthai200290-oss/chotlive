@@ -172,6 +172,26 @@ class PrinterService extends ChangeNotifier with WidgetsBindingObserver {
     return isConnected;
   }
 
+  /// K200W: in vài dòng chữ bằng font của máy, không dùng ảnh.
+  Future<PrintDispatch> printWifiTextTest() => _serial(() async {
+    final host = settings.wifiPrinterHost;
+    if (host.isEmpty) {
+      return const PrintDispatch(
+        DispatchState.failed,
+        'Hãy nhập IP máy in K200W trước.',
+      );
+    }
+    isConnected = await _wifi.connect(host, settings.wifiPrinterPort);
+    final result = isConnected
+        ? await _wifi.printTextTest(settings.autoCutPaper)
+        : PrintDispatch(
+            DispatchState.failed,
+            'Không kết nối được K200W ($host).',
+          );
+    statusMessage = result.message;
+    return result;
+  });
+
   Future<void> changeDriver(PrinterDriver driver) async {
     if (busy) return;
     await disconnectPrinter();

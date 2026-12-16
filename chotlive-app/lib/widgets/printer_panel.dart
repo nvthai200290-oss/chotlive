@@ -152,6 +152,14 @@ class _PrinterPanelState extends State<PrinterPanel> {
               'Sau khi lưu, app tự kết nối mỗi lần mở và tự nối lại khi máy in vừa bật. '
               'Khổ 80 mm và cắt giấy được bật sẵn.',
             ),
+            OutlinedButton(
+              onPressed: p.busy
+                  ? null
+                  : () async => message((await p.printWifiTextTest()).message),
+              child: const Text(
+                'In thử chữ (kiểm tra kết nối, không dùng ảnh)',
+              ),
+            ),
           ] else
             Text(
               'Mặc định: ${s.savedPrinterName.isEmpty ? "chưa chọn" : s.savedPrinterName}',

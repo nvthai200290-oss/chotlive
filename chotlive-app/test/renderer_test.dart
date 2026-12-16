@@ -29,16 +29,29 @@ void main() {
     },
   );
   test(
-    'ESC/POS raster header matches actual image and cut is opt-in',
+    'ESC/POS is sent in small raster bands that contain ink, cut is opt-in',
     () async {
       final renderer = ReceiptRenderer();
-      final bytes = await renderer.escPos(receipt, 384, false);
-      expect(bytes.take(8), [0x1b, 0x40, 0x1d, 0x76, 0x30, 0, 48, 0]);
-      final height = bytes[8] + (bytes[9] << 8);
-      expect(bytes.length, 10 + 48 * height + 3);
-      expect(bytes.sublist(bytes.length - 3), [0x1b, 0x64, 4]);
-      final cut = await renderer.escPos(receipt, 384, true);
-      expect(cut.sublist(cut.length - 4), [0x1d, 0x56, 0x42, 0]);
+      final chunks = await renderer.escPosChunks(receipt, 576, false);
+      expect(chunks.first, [0x1b, 0x40]);
+      var rows = 0, ink = 0;
+      for (final band in chunks.sublist(1, chunks.length - 1)) {
+        expect(band.take(6), [0x1d, 0x76, 0x30, 0, 72, 0]);
+        final h = band[6] + (band[7] << 8);
+        expect(h, lessThanOrEqualTo(ReceiptRenderer.bandRows));
+        expect(band.length, 8 + 72 * h);
+        rows += h;
+        for (final v in band.skip(8)) {
+          if (v != 0) ink++;
+        }
+      }
+      expect(rows, greaterThan(100));
+      expect(ink, greaterThan(50), reason: 'receipt must not be blank');
+      expect(chunks.last, [0x1b, 0x64, 5]);
+      final cut = await renderer.escPosChunks(receipt, 576, true);
+      expect(cut.last, [0x1b, 0x64, 5, 0x1d, 0x56, 0x42, 0]);
+      final joined = await renderer.escPos(receipt, 576, true);
+      expect(joined.length, cut.fold<int>(0, (s, c) => s + c.length));
     },
   );
   test('fallback PNG uses configured label dimensions', () async {

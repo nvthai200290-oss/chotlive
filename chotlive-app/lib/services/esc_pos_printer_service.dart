@@ -18,12 +18,16 @@ class EscPosPrinterService {
     int widthMm,
     bool cut,
   ) async {
-    final bytes = await renderer.escPos(
+    final chunks = await renderer.escPosChunks(
       receipt,
       widthMm == 80 ? 576 : 384,
       cut,
     );
-    final ok = await PrintBluetoothThermal.writeBytes(bytes);
+    var ok = true;
+    for (final c in chunks) {
+      ok = await PrintBluetoothThermal.writeBytes(c);
+      if (!ok) break;
+    }
     return PrintDispatch(
       ok ? DispatchState.transmitted : DispatchState.failed,
       ok
