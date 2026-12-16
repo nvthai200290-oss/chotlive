@@ -9,7 +9,7 @@ class CommentSource extends ChangeNotifier {
   final TelemetryService telemetry;
   WebSocket? _ws;
   StreamSubscription<dynamic>? _wsSub;
-  Timer? _reconnectTimer, _pingTimer;
+  Timer? _reconnectTimer, _pingTimer, _liveRetryTimer;
   bool _manualDisconnect = true, _disposed = false;
   int _generation = 0;
   String connectionState = 'idle';
@@ -135,9 +135,13 @@ class CommentSource extends ChangeNotifier {
         connectionState = '${data['state'] ?? 'idle'}';
         statusMessage = '${data['message'] ?? ''}';
         if (connectionState == 'disconnected') {
-          _scheduleReconnect(statusMessage, _generation);
+          // TikTok dropped the stream but the relay socket is still fine:
+          // ask the relay to rejoin the room instead of tearing everything down.
+          _notify();
+          _scheduleLiveRetry();
           return;
         }
+        if (connectionState == 'connected') _liveRetryTimer?.cancel();
         if (connectionState == 'ended') {
           _manualDisconnect = true;
           _reconnectTimer?.cancel();
@@ -148,6 +152,25 @@ class CommentSource extends ChangeNotifier {
     } catch (_) {
       /* Ignore malformed frames without interrupting subsequent chat frames. */
     }
+  }
+
+  void _scheduleLiveRetry() {
+    _liveRetryTimer?.cancel();
+    final generation = _generation;
+    _liveRetryTimer = Timer(const Duration(seconds: 5), () {
+      final ws = _ws;
+      if (_disposed ||
+          _manualDisconnect ||
+          generation != _generation ||
+          connectionState != 'disconnected' ||
+          ws == null ||
+          ws.readyState != WebSocket.open) {
+        return;
+      }
+      try {
+        ws.add(jsonEncode({'action': 'connect', 'uniqueId': activeUniqueId}));
+      } catch (_) {}
+    });
   }
 
   void _scheduleReconnect(String reason, int generation) {
@@ -180,6 +203,8 @@ class CommentSource extends ChangeNotifier {
   }
 
   Future<void> _cleanupSocket() async {
+    _liveRetryTimer?.cancel();
+    _liveRetryTimer = null;
     _pingTimer?.cancel();
     _pingTimer = null;
     final sub = _wsSub;

@@ -42,3 +42,15 @@ jobs:
           path: |
             chotlive-app/build/app/outputs/flutter-apk/app-release.apk
             chotlive-app/pubspec.lock
+      - name: Package Windows TikTok LIVE relay
+        uses: actions/upload-artifact@v4
+        with:
+          name: CHOTLIVE-Relay-v2.1-Windows
+          path: |
+            chotlive-relay/relay.js
+            chotlive-relay/comment_normalizer.js
+            chotlive-relay/package.json
+            chotlive-relay/package-lock.json
+            chotlive-relay/start-relay-windows.bat
+            chotlive-relay/README.md
+          if-no-files-found: error

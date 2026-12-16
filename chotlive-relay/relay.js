@@ -1,235 +1,136 @@
 'use strict';
-
+// CHOTLIVE Relay v2.1: TikTok v2 nested chat + legacy chat -> single stable JSON shape.
 const os = require('os');
 const { WebSocketServer } = require('ws');
-const ttlc = require('tiktok-live-connector');
+const connector = require('tiktok-live-connector');
 const { normalizeChat } = require('./comment_normalizer');
-
+const Connection = connector.TikTokLiveConnection || connector.WebcastPushConnection;
+const CHAT = connector.WebcastEvent?.CHAT || 'chat';
+const STREAM_END = connector.ControlEvent?.STREAM_END || connector.WebcastEvent?.STREAM_END || 'streamEnd';
+const DISCONNECTED = connector.ControlEvent?.DISCONNECTED || 'disconnected';
+const ERROR = connector.ControlEvent?.ERROR || 'error';
 const PORT = Number(process.env.PORT || 8080);
-const SIGN_API_KEY = process.env.TIKTOK_SIGN_API_KEY || undefined;
+const VERSION = '2.1.0';
+const wss = new WebSocketServer({ host: '0.0.0.0', port: PORT, perMessageDeflate: false });
+let serial = 0;
 
-// Tương thích cả tiktok-live-connector v2.x (TikTokLiveConnection) và v1.x (WebcastPushConnection)
-const ConnectionClass = ttlc.TikTokLiveConnection || ttlc.WebcastPushConnection;
-const CHAT_EVENT = (ttlc.WebcastEvent && ttlc.WebcastEvent.CHAT) ? ttlc.WebcastEvent.CHAT : 'chat';
-const STREAM_END_EVENT = (ttlc.ControlEvent && ttlc.ControlEvent.STREAM_END)
-  ? ttlc.ControlEvent.STREAM_END
-  : ((ttlc.WebcastEvent && ttlc.WebcastEvent.STREAM_END) ? ttlc.WebcastEvent.STREAM_END : 'streamEnd');
-const DISCONNECTED_EVENT = (ttlc.ControlEvent && ttlc.ControlEvent.DISCONNECTED)
-  ? ttlc.ControlEvent.DISCONNECTED
-  : 'disconnected';
-const ERROR_EVENT = (ttlc.ControlEvent && ttlc.ControlEvent.ERROR)
-  ? ttlc.ControlEvent.ERROR
-  : 'error';
-
-function getLocalLanUrls(port) {
+function lanAddresses() {
   // Listing LAN addresses is optional; restricted hosts must still start the relay.
   let nets;
   try { nets = os.networkInterfaces(); } catch (_) { return []; }
-  const urls = [];
-  for (const name of Object.keys(nets)) {
-    for (const net of nets[name] || []) {
-      if ((net.family === 'IPv4' || net.family === 4) && !net.internal) {
-        urls.push(`ws://${net.address}:${port}`);
-      }
-    }
-  }
-  return urls;
+  return Object.values(nets).flat()
+    .filter((i) => i && (i.family === 'IPv4' || i.family === 4) && !i.internal)
+    .map((i) => 'ws://' + i.address + ':' + PORT);
 }
-
-// Tắt nén perMessageDeflate để triệt tiêu độ trễ CPU trên từng bình luận
-const wss = new WebSocketServer({
-  host: '0.0.0.0',
-  port: PORT,
-  perMessageDeflate: false,
-});
-
 wss.on('listening', () => {
-  console.log('==========================================================');
-  console.log(' CHOTLIVE RELAY v2.1 - TIEP NHAN BINH LUAN THOI GIAN THUC');
-  console.log('==========================================================');
-  const lanUrls = getLocalLanUrls(PORT);
-  if (lanUrls.length > 0) {
-    console.log(' Nhap 1 trong cac dia chi sau vao ung dung CHOTLIVE tren dien thoai (cung Wi-Fi):');
-    for (const u of lanUrls) {
-      console.log(`   👉  ${u}`);
-    }
-  } else {
-    console.log(` Dang lang nghe tai: ws://0.0.0.0:${PORT}`);
-  }
-  console.log('==========================================================');
+  console.log('CHOTLIVE Relay v' + VERSION + ' listening on ' + PORT);
+  for (const address of lanAddresses()) console.log('APP RELAY URL: ' + address);
 });
+wss.on('error', (err) => console.error('Relay server error:', err));
 
-let seqCounter = 0;
-
-wss.on('connection', (ws, req) => {
-  // Bật TCP_NODELAY (tắt Nagle buffering) để đẩy gói tin qua Wi-Fi/LAN tức thì
-  if (req && req.socket && typeof req.socket.setNoDelay === 'function') {
-    req.socket.setNoDelay(true);
+wss.on('connection', (socket, request) => {
+  if (request.socket?.setNoDelay) request.socket.setNoDelay(true);
+  let live = null;
+  let generation = 0;
+  let currentAccount = '';
+  let received = 0;
+  let invalid = 0;
+  function send(payload) {
+    if (socket.readyState === 1) socket.send(JSON.stringify(payload));
   }
-
-  let tiktokConn = null;
-  let activeUniqueId = '';
-
-  const sendFast = (obj) => {
-    if (ws.readyState === 1) {
-      ws.send(JSON.stringify(obj));
+  function status(state, message) {
+    send({ type: 'status', state, message, relay_version: VERSION,
+      received_count: received, invalid_count: invalid, uniqueId: currentAccount });
+  }
+  function cleanup() {
+    generation++;
+    const previous = live;
+    live = null;
+    if (previous) {
+      try { previous.removeAllListeners(); } catch (_) {}
+      try { Promise.resolve(previous.disconnect()).catch(() => {}); } catch (_) {}
     }
-  };
+  }
+  status('connecting', 'Đã kết nối máy chủ CHOTLIVE v' + VERSION + '. Nhập ID kênh và kết nối LIVE.');
 
-  const cleanupTikTok = () => {
-    if (tiktokConn) {
-      try {
-        tiktokConn.removeAllListeners();
-        tiktokConn.disconnect();
-      } catch (_) {}
-      tiktokConn = null;
-    }
-  };
-
-  ws.on('message', (rawBuf) => {
+  socket.on('message', (raw) => {
     let cmd;
-    try {
-      cmd = JSON.parse(rawBuf.toString());
-    } catch (err) {
-      sendFast({ type: 'status', state: 'error', message: 'Lệnh JSON không hợp lệ.' });
-      return;
-    }
+    try { cmd = JSON.parse(raw.toString()); }
+    catch (_) { status('error', 'Gói tin điều khiển không hợp lệ.'); return; }
 
-    // 1. Phản hồi đồng bộ đồng hồ đo độ trễ (Clock Offset)
     if (cmd.action === 'ping') {
-      sendFast({
-        type: 'pong',
-        client_ts: cmd.client_ts,
-        server_ts: Date.now(),
-      });
+      send({ type: 'pong', client_ts: cmd.client_ts, server_ts: Date.now() });
       return;
     }
-
-    // 2. Kết nối phiên TikTok LIVE theo @uniqueId (không cần đăng nhập tài khoản)
-    if (cmd.action === 'connect') {
-      const cleanId = String(cmd.uniqueId || '')
-        .trim()
-        .replace(/^https?:\/\/(www\.)?tiktok\.com\/@/i, '')
-        .replace(/\/live.*$/i, '')
-        .replace(/^@/, '');
-
-      if (!cleanId) {
-        sendFast({
-          type: 'status',
-          state: 'error',
-          message: 'Vui lòng nhập tên tài khoản TikTok đang phát LIVE.',
-        });
-        return;
-      }
-
-      cleanupTikTok();
-      activeUniqueId = cleanId;
-
-      sendFast({
-        type: 'status',
-        state: 'connecting',
-        uniqueId: activeUniqueId,
-        message: `Đang kết nối phiên LIVE @${activeUniqueId}...`,
-      });
-
-      const options = {
-        processInitialData: false, // Bỏ qua lịch sử cũ để nhận bình luận mới tức thời
-        enableExtendedGiftInfo: false,
-        requestPollingIntervalMs: 1000,
-      };
-      if (SIGN_API_KEY) {
-        options.signApiKey = SIGN_API_KEY;
-      }
-
-      try {
-        tiktokConn = new ConnectionClass(activeUniqueId, options);
-      } catch (err) {
-        sendFast({
-          type: 'status',
-          state: 'error',
-          uniqueId: activeUniqueId,
-          message: `Khởi tạo kết nối thất bại: ${err.message || err}`,
-        });
-        return;
-      }
-
-      // LUỒNG NÓNG (HOT PATH): Nhận sự kiện chat -> Gửi ngay lập tức, không log console, không chờ I/O
-      tiktokConn.on(CHAT_EVENT, (data) => {
-        const tRelayRecv = Date.now();
-        const chat = normalizeChat(data, tRelayRecv);
-        if (!chat) return;
-        if (chat.msg_id.startsWith('relay_')) chat.msg_id = `${tRelayRecv}_${++seqCounter}`;
-
-        if (ws.readyState === 1) {
-          ws.send(JSON.stringify(chat));
-        }
-      });
-
-      tiktokConn.on(STREAM_END_EVENT, () => {
-        sendFast({
-          type: 'status',
-          state: 'ended',
-          uniqueId: activeUniqueId,
-          message: `Phiên LIVE của @${activeUniqueId} đã kết thúc.`,
-        });
-      });
-
-      tiktokConn.on(DISCONNECTED_EVENT, () => {
-        sendFast({
-          type: 'status',
-          state: 'disconnected',
-          uniqueId: activeUniqueId,
-          message: `Đã ngắt luồng từ TikTok LIVE (@${activeUniqueId}).`,
-        });
-      });
-
-      tiktokConn.on(ERROR_EVENT, (err) => {
-        // Chỉ báo lỗi nếu chưa kết nối hoặc mất luồng thực sự
-        if (err && err.info && String(err.info).includes('websocket upgrade')) return;
-      });
-
-      tiktokConn.connect()
-        .then((state) => {
-          const roomId = (state && state.roomId) ? state.roomId : '';
-          console.log(`[CONNECTED] @${activeUniqueId} (Room: ${roomId})`);
-          sendFast({
-            type: 'status',
-            state: 'connected',
-            uniqueId: activeUniqueId,
-            roomId: String(roomId),
-            message: `Đang nhận bình luận trực tiếp từ @${activeUniqueId}`,
-          });
-        })
-        .catch((err) => {
-          const msg = (err && err.message) ? err.message : String(err);
-          console.error(`[CONNECT ERROR] @${activeUniqueId}:`, msg);
-          sendFast({
-            type: 'status',
-            state: 'error',
-            uniqueId: activeUniqueId,
-            message: `Không kết nối được @${activeUniqueId}: ${msg}`,
-          });
-        });
-
-      return;
-    }
-
-    // 3. Ngắt kết nối chủ động
     if (cmd.action === 'disconnect') {
-      cleanupTikTok();
-      sendFast({
-        type: 'status',
-        state: 'idle',
-        message: 'Đã ngắt kết nối phiên LIVE.',
-      });
+      cleanup();
+      currentAccount = '';
+      status('idle', 'Đã ngắt kết nối TikTok LIVE.');
+      return;
     }
-  });
+    if (cmd.action !== 'connect') return;
 
-  ws.on('close', () => {
-    cleanupTikTok();
-  });
+    const account = String(cmd.uniqueId || '').trim()
+      .replace(/^https?:\/\/(www\.)?tiktok\.com\/@/i, '')
+      .replace(/\/live\/?(?:\?.*)?$/i, '')
+      .replace(/^@+/, '');
+    if (!account) { status('error', 'Chưa nhập ID tài khoản đang LIVE.'); return; }
+    cleanup();
+    currentAccount = account;
+    received = 0;
+    invalid = 0;
+    const id = generation;
+    status('connecting', 'Đang kết nối tới TikTok LIVE @' + account + '...');
+    let instance;
+    try {
+      if (!Connection) throw new Error('Thư viện TikTok chưa hỗ trợ kết nối LIVE.');
+      const options = { processInitialData: false, enableExtendedGiftInfo: false };
+      if (process.env.TIKTOK_SIGN_API_KEY) options.signApiKey = process.env.TIKTOK_SIGN_API_KEY;
+      instance = new Connection(account, options);
+      live = instance;
+    } catch (e) {
+      status('error', 'Không tạo được kết nối TikTok: ' + (e.message || e));
+      return;
+    }
 
-  ws.on('error', () => {
-    cleanupTikTok();
+    instance.on(CHAT, (event) => {
+      if (id !== generation) return;
+      const at = Date.now();
+      const chat = normalizeChat(event, at);
+      if (!chat) {
+        invalid++;
+        if (invalid <= 3 || invalid % 100 === 0)
+          status('connected', 'Có sự kiện chat không chứa nội dung (đã bỏ qua ' + invalid + ').');
+        return;
+      }
+      if (!chat.msg_id || chat.msg_id.startsWith('relay_'))
+        chat.msg_id = at + '_' + (++serial);
+      received++;
+      send(chat); // no artificial throttling or buffering
+    });
+    instance.on(STREAM_END, () => {
+      if (id === generation) status('ended', 'Phiên LIVE @' + account + ' đã kết thúc.');
+    });
+    instance.on(DISCONNECTED, () => {
+      if (id === generation) status('disconnected', 'Mất luồng TikTok LIVE @' + account + '.');
+    });
+    instance.on(ERROR, (err) => {
+      if (id !== generation) return;
+      const message = err?.info || err?.message || err?.exception?.message || String(err);
+      // Fallback notices (e.g. websocket upgrade) are not fatal: keep receiving comments.
+      if (/websocket upgrade/i.test(message)) return;
+      status('error', 'Lỗi TikTok LIVE: ' + message);
+    });
+    Promise.resolve().then(() => instance.connect())
+      .then((state) => {
+        if (id === generation) status('connected', 'Đang nhận bình luận mới từ @' + account +
+          ' (phòng ' + String(state?.roomId || '?') + ')');
+      })
+      .catch((err) => {
+        if (id === generation)
+          status('error', 'Không kết nối được TikTok LIVE @' + account + ': ' + (err?.message || err));
+      });
   });
+  socket.on('close', cleanup);
+  socket.on('error', (err) => console.error('Client WebSocket error:', err.message));
 });

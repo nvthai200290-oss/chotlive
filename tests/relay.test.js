@@ -42,13 +42,13 @@ test('relay forwards every chat immediately, including same msgId, and preserves
 });
 test('relay clock ping responds without waiting for TikTok',()=>{
   const f=fixture();f.socket.emit('message',Buffer.from('{"action":"ping","client_ts":123}'));
-  const pong=f.socket.sent[0];assert.equal(pong.type,'pong');assert.equal(pong.client_ts,123);
+  const pong=f.socket.sent.find(m=>m.type==='pong');assert.equal(pong.type,'pong');assert.equal(pong.client_ts,123);
   assert.equal(typeof pong.server_ts,'number');
 });
 test('relay keeps listening when the host denies LAN interface enumeration',()=>{
   const f=fixture(()=>{throw Error('uv_interface_addresses denied');});
   assert.doesNotThrow(()=>f.server.emit('listening'));
   f.socket.emit('message',Buffer.from('{"action":"ping","client_ts":456}'));
-  assert.equal(f.socket.sent[0].type,'pong');
-  assert.equal(f.socket.sent[0].client_ts,456);
+  const pong=f.socket.sent.find(m=>m.type==='pong');
+  assert.equal(pong.client_ts,456);
 });
