@@ -84,4 +84,40 @@ void main() {
     expect(s.totalAmount, 20000);
     expect(buildDayCsv(s), isNot(contains('@khach_d')));
   });
+
+  test('groupLiveSessions: one session per day, grouped by account', () {
+    final d1 = DateTime(2026, 12, 16, 20);
+    final d2 = DateTime(2026, 12, 17, 20);
+    final cancelled = PrintedTicket(
+      msgId: 'x9',
+      uniqueId: 'anh',
+      nickname: 'Ánh',
+      comment: '50',
+      createdAt: d2.millisecondsSinceEpoch,
+      printLatencyMs: 0,
+      printSuccess: true,
+      amount: 50000,
+      cancelled: true,
+    );
+    final sessions = groupLiveSessions([
+      t('a1', 'anh', 'Ánh', '10', d1),
+      t('a1', 'anh', 'Ánh', '10', d1.add(const Duration(seconds: 3))),
+      t('b1', 'binh', 'Bình', '20', d1.add(const Duration(minutes: 1))),
+      t('c1', 'anh', 'Ánh', '30', d2),
+      cancelled,
+    ]);
+    expect(sessions.map((s) => s.day), [
+      DateTime(2026, 12, 17),
+      DateTime(2026, 12, 16),
+    ]);
+    final today = sessions.first;
+    expect(today.orderCount, 1);
+    expect(today.cancelledCount, 1);
+    expect(today.totalAmount, 30000);
+    expect(today.accounts.single.tickets.length, 2);
+    final yesterday = sessions.last;
+    expect(yesterday.orderCount, 2);
+    expect(yesterday.totalAmount, 30000);
+    expect(yesterday.accounts.map((a) => a.uniqueId), ['binh', 'anh']);
+  });
 }

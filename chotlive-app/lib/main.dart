@@ -13,6 +13,7 @@ import 'services/ticket_service.dart';
 import 'services/order_amount.dart';
 import 'services/order_file_service.dart';
 import 'widgets/order_summary_screen.dart';
+import 'widgets/history_sessions_screen.dart';
 import 'widgets/quick_settings.dart';
 import 'widgets/template_settings.dart';
 import 'widgets/printer_panel.dart';
@@ -756,87 +757,11 @@ class _MainShellState extends State<MainShell> {
   }
 
   // 6. MAN HINH LICH SU PHIEU DA IN
-  Widget _buildTicketHistoryScreen() {
-    String query = '';
-    return StatefulBuilder(
-      builder: (context, setLocal) => Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    decoration: const InputDecoration(
-                      prefixIcon: Icon(Icons.search),
-                      hintText: 'Tìm phiếu đã in...',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                    onChanged: (v) => setLocal(() => query = v),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: FutureBuilder<List<PrintedTicket>>(
-              future: widget.localDb.getTickets(query: query),
-              builder: (context, snap) {
-                final list = snap.data ?? [];
-                if (list.isEmpty) {
-                  return const Center(child: Text('Chưa có lịch sử phiếu.'));
-                }
-                return ListView.builder(
-                  itemCount: list.length,
-                  itemBuilder: (context, idx) {
-                    final t = list[idx];
-                    final dt = formatShortDateTime(t.createdAt);
-                    return ListTile(
-                      title: Text(
-                        '${t.cancelled ? '[ĐÃ HỦY] ' : ''}${withTikTokId(t.nickname, t.uniqueId)}',
-                      ),
-                      subtitle: Text(
-                        '${t.comment}${t.amount > 0 ? ' = ${formatVnd(t.amount)}' : ''}\n${t.dispatchState} • $dt • ${t.printLatencyMs} ms',
-                      ),
-                      isThreeLine: true,
-                      leading: IconButton(
-                        tooltip: t.cancelled ? 'Khôi phục đơn' : 'Hủy đơn',
-                        icon: Icon(
-                          t.cancelled ? Icons.undo : Icons.delete_outline,
-                          color: t.cancelled ? Colors.white : Colors.redAccent,
-                        ),
-                        onPressed: () async {
-                          await widget.ticketService.setTicketCancelled(
-                            t,
-                            !t.cancelled,
-                          );
-                          setLocal(() {});
-                        },
-                      ),
-                      trailing: ElevatedButton(
-                        onPressed: () =>
-                            widget.printerService.enqueueTicketPrint(
-                              nickname: t.nickname,
-                              uniqueId: t.uniqueId,
-                              comment: t.comment,
-                              amount: t.amount,
-                              timestamp: DateTime.fromMillisecondsSinceEpoch(
-                                t.createdAt,
-                              ),
-                            ),
-                        child: const Text('IN LẠI'),
-                      ),
-                    );
-                  },
-                );
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget _buildTicketHistoryScreen() => HistorySessionsScreen(
+    db: widget.localDb,
+    ticketService: widget.ticketService,
+    printerService: widget.printerService,
+  );
 
   // 7. MAN HINH QUAN TRI & DO DO TRE THUC TE
   Widget _buildAdminTelemetryScreen() {
