@@ -21,8 +21,13 @@ class SettingsService extends ChangeNotifier {
   double labelWidthMm = 75, labelHeightMm = 100;
   String wifiPrinterHost = '';
   int wifiPrinterPort = 9100;
+
+  /// Phiên LIVE đang mở. Rỗng = chưa có; phiên mới tự mở ở phiếu in đầu tiên
+  /// và chỉ đóng khi người bán bấm KẾT THÚC LIVE.
+  String liveSessionId = '';
   Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
+    liveSessionId = _prefs.getString('liveSessionId') ?? '';
     relayUrl =
         _prefs.getString('relayUrl') ??
         ('ws://'
@@ -83,6 +88,23 @@ class SettingsService extends ChangeNotifier {
   Future<void> saveDirectTikTok(bool value) async {
     directTikTok = value;
     await _prefs.setBool('directTikTok', value);
+    notifyListeners();
+  }
+
+  /// Mã phiên LIVE hiện tại, tự mở phiên mới nếu chưa có.
+  String ensureLiveSession() {
+    if (liveSessionId.isEmpty) {
+      liveSessionId = 'live_${DateTime.now().millisecondsSinceEpoch}';
+      _prefs.setString('liveSessionId', liveSessionId);
+      notifyListeners();
+    }
+    return liveSessionId;
+  }
+
+  /// Bấm KẾT THÚC LIVE: đóng phiên, phiếu in sau đó thuộc phiên mới.
+  Future<void> endLiveSession() async {
+    liveSessionId = '';
+    await _prefs.remove('liveSessionId');
     notifyListeners();
   }
 

@@ -9,7 +9,7 @@ class LocalDatabase {
     final dbPath = join(dbDir, 'chotlive_v2.db');
     _db = await openDatabase(
       dbPath,
-      version: 4,
+      version: 5,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE tickets (
@@ -23,7 +23,8 @@ class LocalDatabase {
             print_success INTEGER,
             dispatch_state TEXT NOT NULL DEFAULT 'legacy',
             amount INTEGER NOT NULL DEFAULT 0,
-            cancelled INTEGER NOT NULL DEFAULT 0
+            cancelled INTEGER NOT NULL DEFAULT 0,
+            session_id TEXT NOT NULL DEFAULT ''
           )
         ''');
         await db.execute(
@@ -44,6 +45,11 @@ class LocalDatabase {
         if (oldVersion < 4) {
           await db.execute(
             'ALTER TABLE tickets ADD COLUMN cancelled INTEGER NOT NULL DEFAULT 0',
+          );
+        }
+        if (oldVersion < 5) {
+          await db.execute(
+            "ALTER TABLE tickets ADD COLUMN session_id TEXT NOT NULL DEFAULT ''",
           );
         }
       },

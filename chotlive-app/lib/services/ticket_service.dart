@@ -13,11 +13,15 @@ class TicketService {
   final LocalDatabase localDatabase;
   final TelemetryService telemetryService;
   final OrderFileService? orderFile;
+
+  /// Trả về mã phiên LIVE hiện tại (tự mở phiên nếu chưa có).
+  final String Function()? liveSession;
   TicketService({
     required this.printerService,
     required this.localDatabase,
     required this.telemetryService,
     this.orderFile,
+    this.liveSession,
   });
 
   /// Khách không chốt: hủy mọi phiếu của bình luận này, cập nhật lại file.
@@ -84,6 +88,7 @@ class TicketService {
       printSuccess: printedOk,
       dispatchState: result.state.name,
       amount: amount,
+      sessionId: liveSession?.call() ?? '',
     );
     unawaited(
       localDatabase

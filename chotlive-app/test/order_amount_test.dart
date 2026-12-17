@@ -85,39 +85,50 @@ void main() {
     expect(buildDayCsv(s), isNot(contains('@khach_d')));
   });
 
-  test('groupLiveSessions: one session per day, grouped by account', () {
-    final d1 = DateTime(2026, 12, 16, 20);
-    final d2 = DateTime(2026, 12, 17, 20);
-    final cancelled = PrintedTicket(
-      msgId: 'x9',
-      uniqueId: 'anh',
-      nickname: 'Ánh',
-      comment: '50',
-      createdAt: d2.millisecondsSinceEpoch,
+  test('groupLiveSessions: one session until KẾT THÚC LIVE, not by day', () {
+    PrintedTicket tk(
+      String msg,
+      String id,
+      String c,
+      DateTime at,
+      String ses, {
+      bool cancelled = false,
+    }) => PrintedTicket(
+      msgId: msg,
+      uniqueId: id,
+      nickname: id.toUpperCase(),
+      comment: c,
+      createdAt: at.millisecondsSinceEpoch,
       printLatencyMs: 0,
       printSuccess: true,
-      amount: 50000,
-      cancelled: true,
+      amount: parseOrderAmount(c),
+      cancelled: cancelled,
+      sessionId: ses,
     );
+    // Phiên A chạy qua nửa đêm: vẫn là 1 phiên.
+    final a1 = DateTime(2026, 12, 16, 23, 50);
+    final a2 = DateTime(2026, 12, 17, 0, 20);
+    final b1 = DateTime(2026, 12, 17, 20);
+    final old = DateTime(2026, 12, 10, 20);
     final sessions = groupLiveSessions([
-      t('a1', 'anh', 'Ánh', '10', d1),
-      t('a1', 'anh', 'Ánh', '10', d1.add(const Duration(seconds: 3))),
-      t('b1', 'binh', 'Bình', '20', d1.add(const Duration(minutes: 1))),
-      t('c1', 'anh', 'Ánh', '30', d2),
-      cancelled,
-    ]);
-    expect(sessions.map((s) => s.day), [
-      DateTime(2026, 12, 17),
-      DateTime(2026, 12, 16),
-    ]);
-    final today = sessions.first;
-    expect(today.orderCount, 1);
-    expect(today.cancelledCount, 1);
-    expect(today.totalAmount, 30000);
-    expect(today.accounts.single.tickets.length, 2);
-    final yesterday = sessions.last;
-    expect(yesterday.orderCount, 2);
-    expect(yesterday.totalAmount, 30000);
-    expect(yesterday.accounts.map((a) => a.uniqueId), ['binh', 'anh']);
+      tk('a1', 'anh', '10', a1, 'live_A'),
+      tk('a1', 'anh', '10', a1.add(const Duration(seconds: 3)), 'live_A'),
+      tk('a2', 'binh', '20', a2, 'live_A'),
+      tk('b1', 'anh', '30', b1, 'live_B'),
+      tk('b2', 'anh', '50', b1, 'live_B', cancelled: true),
+      tk('o1', 'cuong', '5', old, ''), // phiếu cũ: gom theo ngày
+    ], openSessionId: 'live_B');
+    expect(sessions.map((s) => s.key), ['live_B', 'live_A', 'day:2026-12-10']);
+    final b = sessions[0];
+    expect(b.isOpen, true);
+    expect(b.orderCount, 1);
+    expect(b.cancelledCount, 1);
+    expect(b.totalAmount, 30000);
+    final a = sessions[1];
+    expect(a.isOpen, false);
+    expect(a.orderCount, 2);
+    expect(a.totalAmount, 30000);
+    expect(a.accounts.map((x) => x.uniqueId), ['binh', 'anh']);
+    expect(sessions[2].isLegacyDay, true);
   });
 }

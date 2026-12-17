@@ -178,7 +178,8 @@ String buildDayCsv(DaySummary s) {
   return b.toString();
 }
 
-/// Một phiên LIVE = mọi phiếu trong một ngày, gom theo tài khoản TikTok.
+/// Một phiên LIVE = từ phiếu đầu tiên tới khi người bán bấm KẾT THÚC LIVE.
+/// Phiếu cũ (trước khi có nút này) không có mã phiên nên gom theo ngày.
 /// Giữ cả đơn đã hủy (để xem/khôi phục) nhưng tổng chỉ tính đơn còn hiệu lực.
 class HistoryAccount {
   final String uniqueId, nickname;
@@ -190,10 +191,15 @@ class HistoryAccount {
 }
 
 class LiveSession {
-  final DateTime day;
+  final String key; // mã phiên, hoặc 'day:yyyy-mm-dd' cho phiếu cũ
+  final bool isOpen; // phiên đang diễn ra (chưa bấm KẾT THÚC LIVE)
   final List<HistoryAccount> accounts;
-  LiveSession(this.day, this.accounts);
+  LiveSession(this.key, this.isOpen, this.accounts);
   Iterable<PrintedTicket> get _all => accounts.expand((a) => a.tickets);
+  int get startAt =>
+      _all.map((t) => t.createdAt).reduce((a, b) => a < b ? a : b);
+  int get endAt => _all.map((t) => t.createdAt).reduce((a, b) => a > b ? a : b);
+  bool get isLegacyDay => key.startsWith('day:');
   int get orderCount => _all.where((t) => !t.cancelled).length;
   int get cancelledCount => _all.where((t) => t.cancelled).length;
   int get totalAmount =>
@@ -201,29 +207,39 @@ class LiveSession {
   int get accountCount => accounts.where((a) => a.orderCount > 0).length;
 }
 
-/// Gom phiếu thành các phiên theo ngày (mới nhất trước). Mỗi bình luận
-/// (msg_id) chỉ tính 1 lần dù in lại nhiều lần.
-List<LiveSession> groupLiveSessions(List<PrintedTicket> tickets) {
+String liveSessionKey(PrintedTicket t) {
+  if (t.sessionId.isNotEmpty) return t.sessionId;
+  final d = DateTime.fromMillisecondsSinceEpoch(t.createdAt);
+  return 'day:${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+}
+
+/// Gom phiếu thành các phiên LIVE (mới nhất trước). Mỗi bình luận (msg_id)
+/// chỉ tính 1 lần dù in lại nhiều lần.
+List<LiveSession> groupLiveSessions(
+  List<PrintedTicket> tickets, {
+  String openSessionId = '',
+}) {
   final sorted = List<PrintedTicket>.from(tickets)
     ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
   final seen = <String>{};
-  final byDay = <DateTime, Map<String, List<PrintedTicket>>>{};
+  final bySession = <String, Map<String, List<PrintedTicket>>>{};
   for (final t in sorted) {
     final key = t.msgId.isEmpty ? 'row_${t.id}_${t.createdAt}' : t.msgId;
     if (!seen.add(key)) continue;
-    final dt = DateTime.fromMillisecondsSinceEpoch(t.createdAt);
-    final day = DateTime(dt.year, dt.month, dt.day);
     final acc = formatTikTokId(t.uniqueId).isEmpty
         ? 'name:${t.nickname}'
         : t.uniqueId;
-    byDay.putIfAbsent(day, () => {}).putIfAbsent(acc, () => []).add(t);
+    bySession
+        .putIfAbsent(liveSessionKey(t), () => {})
+        .putIfAbsent(acc, () => [])
+        .add(t);
   }
-  final days = byDay.keys.toList()..sort((a, b) => b.compareTo(a));
-  return [
-    for (final d in days)
+  final sessions = [
+    for (final e in bySession.entries)
       LiveSession(
-        d,
-        byDay[d]!.values
+        e.key,
+        openSessionId.isNotEmpty && e.key == openSessionId,
+        e.value.values
             .map((l) => HistoryAccount(l.first.uniqueId, l.first.nickname, l))
             .toList()
           ..sort((a, b) {
@@ -231,5 +247,6 @@ List<LiveSession> groupLiveSessions(List<PrintedTicket> tickets) {
             return m != 0 ? m : b.orderCount.compareTo(a.orderCount);
           }),
       ),
-  ];
+  ]..sort((a, b) => b.endAt.compareTo(a.endAt));
+  return sessions;
 }

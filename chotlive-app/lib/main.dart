@@ -37,6 +37,7 @@ void main() async {
     localDatabase: localDb,
     telemetryService: telemetry,
     orderFile: orderFile,
+    liveSession: settings.ensureLiveSession,
   );
   commentSource.onLiveActiveChanged = (active) {
     final bridge = printerService.bridge;
@@ -367,6 +368,60 @@ class _MainShellState extends State<MainShell> {
     );
   }
 
+  /// Bấm KẾT THÚC LIVE: chốt phiên hiện tại. Phiếu in sau đó thuộc phiên mới.
+  Future<void> _endLiveSession() async {
+    final sessionId = widget.settings.liveSessionId;
+    final tickets = sessionId.isEmpty
+        ? <PrintedTicket>[]
+        : (await widget.localDb.getTickets(
+            limit: 20000,
+          )).where((t) => t.sessionId == sessionId).toList();
+    final session = groupLiveSessions(tickets, openSessionId: sessionId);
+    final orders = session.isEmpty ? 0 : session.first.orderCount;
+    final money = session.isEmpty ? 0 : session.first.totalAmount;
+    if (!mounted) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Kết thúc phiên LIVE?'),
+        content: Text(
+          'Phiên này có $orders đơn, tổng ${formatVnd(money)}.\n\n'
+          'App sẽ ngắt kết nối TikTok và xóa bình luận trên màn hình. '
+          'Phiếu in sau đó sẽ thuộc phiên LIVE mới. '
+          'Lịch sử phiên này vẫn được giữ trong mục Lịch sử.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('KẾT THÚC LIVE'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await widget.commentSource.disconnect();
+    await widget.settings.endLiveSession();
+    widget.telemetry.reset();
+    if (!mounted) return;
+    setState(() {
+      _comments.clear();
+      _pendingFrame.clear();
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Đã kết thúc phiên LIVE: $orders đơn, ${formatVnd(money)}. '
+          'Xem lại trong mục Lịch sử.',
+        ),
+      ),
+    );
+  }
+
   Future<void> _cancelComment(LiveComment item) async {
     final messenger = ScaffoldMessenger.of(context);
     messenger.hideCurrentSnackBar();
@@ -484,6 +539,23 @@ class _MainShellState extends State<MainShell> {
                     label: const Text('LÀM MỚI'),
                   ),
                 ],
+              ),
+              const SizedBox(height: 6),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.redAccent,
+                    side: const BorderSide(color: Colors.redAccent),
+                  ),
+                  onPressed: _endLiveSession,
+                  icon: const Icon(Icons.stop_circle_outlined),
+                  label: Text(
+                    widget.settings.liveSessionId.isEmpty
+                        ? 'KẾT THÚC LIVE (chưa có phiếu trong phiên)'
+                        : 'KẾT THÚC LIVE (chốt phiên này)',
+                  ),
+                ),
               ),
               const SizedBox(height: 4),
               Row(
@@ -761,6 +833,7 @@ class _MainShellState extends State<MainShell> {
     db: widget.localDb,
     ticketService: widget.ticketService,
     printerService: widget.printerService,
+    settings: widget.settings,
   );
 
   // 7. MAN HINH QUAN TRI & DO DO TRE THUC TE

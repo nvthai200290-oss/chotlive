@@ -27,6 +27,7 @@ class PrintedTicket {
   final int amount; // số tiền (đồng) đọc từ bình luận, 0 nếu không có
   final bool printSuccess;
   final bool cancelled; // khách không chốt: không tính tổng, không vào file
+  final String sessionId; // phiên LIVE (rỗng = phiếu cũ, gom theo ngày)
   PrintedTicket({
     this.id,
     required this.msgId,
@@ -39,6 +40,7 @@ class PrintedTicket {
     this.dispatchState = 'legacy',
     this.amount = 0,
     this.cancelled = false,
+    this.sessionId = '',
   });
   Map<String, Object?> toMap() => {
     if (id != null) 'id': id,
@@ -52,6 +54,7 @@ class PrintedTicket {
     'dispatch_state': dispatchState,
     'amount': amount,
     'cancelled': cancelled ? 1 : 0,
+    'session_id': sessionId,
   };
   factory PrintedTicket.fromMap(Map<String, Object?> m) => PrintedTicket(
     id: m['id'] as int?,
@@ -65,6 +68,7 @@ class PrintedTicket {
     dispatchState: m['dispatch_state'] as String? ?? 'legacy',
     amount: (m['amount'] as num?)?.toInt() ?? 0,
     cancelled: m['cancelled'] == 1,
+    sessionId: m['session_id'] as String? ?? '',
   );
 }
 
