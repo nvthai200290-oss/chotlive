@@ -15,7 +15,7 @@ import 'services/order_file_service.dart';
 import 'widgets/order_summary_screen.dart';
 import 'widgets/history_sessions_screen.dart';
 import 'widgets/quick_settings.dart';
-import 'widgets/template_settings.dart';
+import 'widgets/receipt_editor.dart';
 import 'widgets/printer_panel.dart';
 
 void main() async {
@@ -137,7 +137,7 @@ class _MainShellState extends State<MainShell> {
   static const List<String> _menuTitles = [
     '1. Bình luận TikTok LIVE',
     '2. Thiết lập nhanh',
-    '3. Mẫu in cửa hàng',
+    '3. Chỉnh sửa phiếu in',
     '4. Máy in Bluetooth',
     '5. Chế độ B',
     '6. Lịch sử gửi phiếu',
@@ -755,7 +755,7 @@ class _MainShellState extends State<MainShell> {
     },
   );
   Widget _buildPrintTemplateScreen() =>
-      TemplateSettings(settings: widget.settings);
+      ReceiptEditor(settings: widget.settings, printer: widget.printerService);
   Widget _buildBluetoothPrinterScreen() => ListView(
     padding: const EdgeInsets.all(16),
     children: [

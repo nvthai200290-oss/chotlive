@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'printer_types.dart';
+import '../models/receipt_template.dart';
 
 class SettingsService extends ChangeNotifier {
   late SharedPreferences _prefs;
@@ -25,8 +26,14 @@ class SettingsService extends ChangeNotifier {
   /// Phiên LIVE đang mở. Rỗng = chưa có; phiên mới tự mở ở phiếu in đầu tiên
   /// và chỉ đóng khi người bán bấm KẾT THÚC LIVE.
   String liveSessionId = '';
+
+  /// Bố cục phiếu in (vị trí, cỡ chữ, nội dung từng dòng).
+  ReceiptTemplate receiptTemplate = ReceiptTemplate.standard;
   Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
+    receiptTemplate = ReceiptTemplate.decode(
+      _prefs.getString('receiptTemplate'),
+    );
     liveSessionId = _prefs.getString('liveSessionId') ?? '';
     relayUrl =
         _prefs.getString('relayUrl') ??
@@ -62,7 +69,7 @@ class SettingsService extends ChangeNotifier {
     labelHeightMm = (_prefs.getDouble('labelHeightMm') ?? 100)
         .clamp(20, 1000)
         .toDouble();
-    fontScale = fontScale.clamp(0.8, 1.4).toDouble();
+    fontScale = fontScale.clamp(0.6, 1.6).toDouble();
     wifiPrinterHost = _prefs.getString('wifiPrinterHost') ?? '';
     wifiPrinterPort = _prefs.getInt('wifiPrinterPort') ?? 9100;
     notifyListeners();
@@ -111,6 +118,12 @@ class SettingsService extends ChangeNotifier {
   Future<void> saveLiveAccountOnly(String newUniqueId) async {
     tiktokUniqueId = newUniqueId.trim().replaceFirst(RegExp(r'^@+'), '');
     await _prefs.setString('tiktokUniqueId', tiktokUniqueId);
+    notifyListeners();
+  }
+
+  Future<void> saveReceiptTemplate(ReceiptTemplate t) async {
+    receiptTemplate = t;
+    await _prefs.setString('receiptTemplate', t.encode());
     notifyListeners();
   }
 

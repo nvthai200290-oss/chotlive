@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../models/models.dart';
 import 'order_amount.dart';
 import 'printer_types.dart';
+import '../models/receipt_template.dart';
 
 class ReceiptRenderer {
   /// Bounds memory and rejects excess text visibly rather than silently cropping it.
@@ -22,52 +23,73 @@ class ReceiptRenderer {
       Rect.fromLTWH(0, 0, width.toDouble(), maxHeightDots.toDouble()),
       Paint()..color = Colors.white,
     );
+    final t = r.template;
+    final margin = t.marginLeft.toDouble();
     double y = 12;
     void block(
       String text,
       double size, {
       bool bold = false,
-      bool center = false,
+      ReceiptAlign align = ReceiptAlign.left,
+      double indent = 0,
     }) {
       if (text.isEmpty) return;
-      final painter =
-          TextPainter(
-            text: TextSpan(
-              text: text,
-              style: TextStyle(
-                color: Colors.black,
-                fontSize: size * r.fontScale,
-                fontWeight: bold ? FontWeight.bold : FontWeight.normal,
-              ),
-            ),
-            textDirection: TextDirection.ltr,
-            textAlign: center ? TextAlign.center : TextAlign.left,
-          )..layout(
-            minWidth: width.toDouble() - 24,
-            maxWidth: width.toDouble() - 24,
-          );
+      final boxWidth = (width - 2 * margin - indent)
+          .clamp(40, width)
+          .toDouble();
+      final painter = TextPainter(
+        text: TextSpan(
+          text: text,
+          style: TextStyle(
+            color: Colors.black,
+            fontSize: size * r.fontScale,
+            fontWeight: bold ? FontWeight.bold : FontWeight.normal,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+        textAlign: switch (align) {
+          ReceiptAlign.center => TextAlign.center,
+          ReceiptAlign.right => TextAlign.right,
+          ReceiptAlign.left => TextAlign.left,
+        },
+      )..layout(minWidth: boxWidth, maxWidth: boxWidth);
       if (y + painter.height + 24 > maxHeightDots) {
         painter.dispose();
         throw StateError(
           'Nội dung quá dài. Hãy giảm cỡ chữ hoặc chia thành nhiều phiếu.',
         );
       }
-      painter.paint(canvas, Offset(12, y));
-      y += painter.height + 8;
+      painter.paint(canvas, Offset(margin + indent, y));
+      y += painter.height + t.lineGap;
       painter.dispose();
     }
 
     try {
-      block(r.shopName, 26, bold: true, center: true);
-      block(r.shopPhone.isEmpty ? '' : 'SĐT: ${r.shopPhone}', 20, center: true);
-      block(r.nickname, 30, bold: true);
-      block(formatTikTokId(r.uniqueId), 20);
-      block(r.time, 18);
-      block(r.comment, 32, bold: true);
-      if (r.amount > 0) {
-        block('THÀNH TIỀN: ${formatVnd(r.amount)}', 34, bold: true);
+      for (final line in t.lines) {
+        if (!line.visible) continue;
+        y += line.spaceBefore;
+        if (line.field == ReceiptField.divider) {
+          final thick = (line.size / 10).clamp(1, 8).toDouble();
+          canvas.drawRect(
+            Rect.fromLTWH(
+              margin + line.indent,
+              y,
+              width - 2 * margin - line.indent,
+              thick,
+            ),
+            Paint()..color = Colors.black,
+          );
+          y += thick + t.lineGap;
+          continue;
+        }
+        block(
+          receiptLineText(line, r),
+          line.size,
+          bold: line.bold,
+          align: line.align,
+          indent: line.indent.toDouble(),
+        );
       }
-      block(r.footer, 18, center: true);
     } catch (_) {
       recorder.endRecording().dispose();
       rethrow;
@@ -206,4 +228,39 @@ Uint8List packMonochrome(Map<String, Object> input) {
     }
   }
   return bytes;
+}
+
+/// Nội dung một dòng phiếu; rỗng = bỏ qua dòng (vd khách không có @ID).
+String receiptLineText(ReceiptLine line, ReceiptData r) {
+  String withPrefix(String value) => value.isEmpty ? '' : '${line.text}$value';
+  switch (line.field) {
+    case ReceiptField.shopName:
+      return withPrefix(r.shopName);
+    case ReceiptField.shopPhone:
+      return withPrefix(r.shopPhone);
+    case ReceiptField.nickname:
+      return withPrefix(r.nickname);
+    case ReceiptField.uniqueId:
+      return withPrefix(formatTikTokId(r.uniqueId));
+    case ReceiptField.time:
+      return withPrefix(r.time);
+    case ReceiptField.comment:
+      return withPrefix(r.comment);
+    case ReceiptField.amount:
+      return r.amount > 0 ? withPrefix(formatVnd(r.amount)) : '';
+    case ReceiptField.footer:
+      return withPrefix(r.footer);
+    case ReceiptField.divider:
+      return '';
+    case ReceiptField.custom:
+      return line.text
+          .replaceAll('{ten}', r.nickname)
+          .replaceAll('{id}', formatTikTokId(r.uniqueId))
+          .replaceAll('{binhluan}', r.comment)
+          .replaceAll('{tien}', r.amount > 0 ? formatVnd(r.amount) : '')
+          .replaceAll('{gio}', r.time)
+          .replaceAll('{shop}', r.shopName)
+          .replaceAll('{sdt}', r.shopPhone)
+          .trim();
+  }
 }

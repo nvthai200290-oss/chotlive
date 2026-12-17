@@ -326,6 +326,7 @@ class PrinterService extends ChangeNotifier with WidgetsBindingObserver {
       footer: settings.shopFooter,
       time: formatFullDateTime(timestamp),
       fontScale: settings.fontScale,
+      template: settings.receiptTemplate,
     );
     final driver = settings.printerDriver;
     final mac = settings.savedPrinterMac, name = settings.savedPrinterName;

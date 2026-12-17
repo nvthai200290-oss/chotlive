@@ -1,3 +1,5 @@
+import '../models/receipt_template.dart';
+
 enum PrinterDriver { escPos, flashLabelA318BT, flashLabelShare, wifiK200W }
 
 enum DispatchState { transmitted, shared, blocked, failed }
@@ -35,6 +37,7 @@ class ReceiptData {
   final String shopName, shopPhone, nickname, uniqueId, comment, footer, time;
   final double fontScale;
   final int amount; // đồng; 0 = không in dòng thành tiền
+  final ReceiptTemplate template; // bố cục phiếu do người bán chỉnh
   const ReceiptData({
     required this.shopName,
     required this.shopPhone,
@@ -45,5 +48,6 @@ class ReceiptData {
     required this.time,
     required this.fontScale,
     this.amount = 0,
+    this.template = ReceiptTemplate.standard,
   });
 }
