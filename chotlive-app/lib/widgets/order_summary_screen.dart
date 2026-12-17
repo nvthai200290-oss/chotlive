@@ -8,6 +8,7 @@ import '../services/bluetooth_bridge.dart';
 import '../services/local_database.dart';
 import '../services/order_amount.dart';
 import '../services/order_file_service.dart';
+import '../theme/app_theme.dart';
 
 /// Nút "Tổng hợp": tổng sản phẩm, tổng khách hàng, tổng tiền trong ngày và theo từng tài khoản TikTok.
 class OrderSummaryScreen extends StatefulWidget {
@@ -31,7 +32,9 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
   Future<DaySummary> _load() async =>
       summarizeDay(await widget.db.getTicketsForDay(_day), _day);
 
-  void _reload() => setState(() => _future = _load());
+  void _reload() => setState(() {
+    _future = _load();
+  });
 
   String get _dayLabel =>
       '${_day.day.toString().padLeft(2, '0')}/${_day.month.toString().padLeft(2, '0')}/${_day.year}';
@@ -89,7 +92,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
               children: [
                 Expanded(
                   child: OutlinedButton.icon(
-                    icon: const Icon(Icons.calendar_today),
+                    icon: const Icon(Icons.calendar_today_rounded),
                     label: Text('Ngày $_dayLabel'),
                     onPressed: _pickDay,
                   ),
@@ -97,7 +100,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
                 const SizedBox(width: 8),
                 IconButton(
                   tooltip: 'Tính lại',
-                  icon: const Icon(Icons.refresh),
+                  icon: const Icon(Icons.refresh_rounded),
                   onPressed: _reload,
                 ),
               ],
@@ -105,12 +108,18 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
             const SizedBox(height: 8),
             Row(
               children: [
-                _tile('TỔNG SẢN PHẨM', '${s.orderCount}', Colors.blue.shade700),
+                _tile(
+                  'TỔNG SẢN PHẨM',
+                  '${s.orderCount}',
+                  AppColors.info,
+                  AppColors.infoSoft,
+                ),
                 const SizedBox(width: 8),
                 _tile(
                   'TỔNG KHÁCH HÀNG',
                   '${s.accounts.length}',
-                  Colors.purple.shade700,
+                  AppColors.lavender,
+                  AppColors.lavenderSoft,
                 ),
               ],
             ),
@@ -120,14 +129,15 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
                 _tile(
                   'TỔNG TIỀN',
                   formatVnd(s.totalAmount),
-                  Colors.green.shade700,
+                  AppColors.success,
+                  AppColors.successSoft,
                 ),
               ],
             ),
             const SizedBox(height: 4),
             Text(
               'Chạm in lại cùng một bình luận chỉ tính 1 sản phẩm.',
-              style: const TextStyle(fontSize: 12, color: Colors.white70),
+              style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
             ),
             const SizedBox(height: 8),
             if (widget.orderFile != null)
@@ -142,8 +152,8 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
                     style: TextStyle(
                       fontSize: 12,
                       color: f.lastError.isNotEmpty
-                          ? Colors.orangeAccent
-                          : Colors.white70,
+                          ? AppColors.warning
+                          : AppColors.textMuted,
                     ),
                   );
                 },
@@ -153,7 +163,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
               children: [
                 Expanded(
                   child: ElevatedButton.icon(
-                    icon: const Icon(Icons.share),
+                    icon: const Icon(Icons.share_rounded),
                     label: const Text('GỬI FILE EXCEL'),
                     onPressed: s.orderCount == 0 ? null : () => _export(s),
                   ),
@@ -162,7 +172,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: OutlinedButton.icon(
-                      icon: const Icon(Icons.save_alt),
+                      icon: const Icon(Icons.save_alt_rounded),
                       label: const Text('LƯU LẠI FILE'),
                       onPressed: () async {
                         await widget.orderFile!.refreshDay(_day);
@@ -192,21 +202,36 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
     },
   );
 
-  Widget _tile(String label, String value, Color color) => Expanded(
+  Widget _tile(String label, String value, Color color, Color bg) => Expanded(
     child: Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(8),
+        color: bg,
+        borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: const TextStyle(fontSize: 12)),
-          const SizedBox(height: 4),
           Text(
-            value,
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+            label,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: color,
+            ),
+          ),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              style: TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.w700,
+                color: color,
+              ),
+            ),
           ),
         ],
       ),
@@ -214,9 +239,16 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
   );
 
   Widget _accountCard(int rank, AccountSummary a) => Card(
-    color: const Color(0xFF1E232D),
+    color: AppColors.card,
     child: ExpansionTile(
-      leading: CircleAvatar(child: Text('$rank')),
+      leading: CircleAvatar(
+        backgroundColor: AppColors.brandSoft,
+        foregroundColor: AppColors.brand,
+        child: Text(
+          '$rank',
+          style: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+      ),
       title: Text(
         withTikTokId(a.nickname, a.uniqueId),
         style: const TextStyle(fontWeight: FontWeight.bold),
@@ -232,7 +264,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
               t.amount > 0 ? formatVnd(t.amount) : 'chưa có giá',
               style: TextStyle(
                 fontWeight: FontWeight.bold,
-                color: t.amount > 0 ? Colors.greenAccent : Colors.orange,
+                color: t.amount > 0 ? AppColors.success : AppColors.warning,
               ),
             ),
           ),

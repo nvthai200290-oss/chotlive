@@ -7,6 +7,7 @@ import '../services/order_amount.dart';
 import '../services/printer_service.dart';
 import '../services/settings_service.dart';
 import '../services/ticket_service.dart';
+import '../theme/app_theme.dart';
 
 String _two(int v) => v.toString().padLeft(2, '0');
 String _dayLabel(DateTime d) => '${_two(d.day)}/${_two(d.month)}/${d.year}';
@@ -59,7 +60,9 @@ class _HistorySessionsScreenState extends State<HistorySessionsScreen> {
     openSessionId: widget.settings.liveSessionId,
   );
 
-  void _reload() => setState(() => _future = _load());
+  void _reload() => setState(() {
+    _future = _load();
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -69,9 +72,8 @@ class _HistorySessionsScreenState extends State<HistorySessionsScreen> {
           padding: const EdgeInsets.all(8),
           child: TextField(
             decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.search),
+              prefixIcon: Icon(Icons.search_rounded),
               hintText: 'Tìm theo tên, @ID hoặc nội dung...',
-              border: OutlineInputBorder(),
               isDense: true,
             ),
             onChanged: (v) {
@@ -103,9 +105,11 @@ class _HistorySessionsScreenState extends State<HistorySessionsScreen> {
                     ),
                     child: ListTile(
                       leading: Icon(
-                        s.isOpen ? Icons.sensors : Icons.live_tv,
+                        s.isOpen
+                            ? Icons.sensors_rounded
+                            : Icons.live_tv_rounded,
                         size: 32,
-                        color: s.isOpen ? Colors.redAccent : null,
+                        color: s.isOpen ? AppColors.error : null,
                       ),
                       title: Text(
                         sessionTitle(s),
@@ -121,7 +125,7 @@ class _HistorySessionsScreenState extends State<HistorySessionsScreen> {
                         style: const TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 16,
-                          color: Colors.greenAccent,
+                          color: AppColors.success,
                         ),
                       ),
                       onTap: () async {
@@ -195,7 +199,9 @@ class _SessionDetailScreenState extends State<_SessionDetailScreen> {
     return sessions.isEmpty ? null : sessions.first;
   }
 
-  void _reload() => setState(() => _future = _load());
+  void _reload() => setState(() {
+    _future = _load();
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -244,7 +250,10 @@ class _SessionDetailScreenState extends State<_SessionDetailScreen> {
 
   Widget _stat(String label, String value) => Column(
     children: [
-      Text(label, style: const TextStyle(fontSize: 12, color: Colors.white70)),
+      Text(
+        label,
+        style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+      ),
       Text(
         value,
         style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
@@ -271,7 +280,7 @@ class _SessionDetailScreenState extends State<_SessionDetailScreen> {
   Widget _ticketRow(PrintedTicket t) {
     final style = TextStyle(
       decoration: t.cancelled ? TextDecoration.lineThrough : null,
-      color: t.cancelled ? Colors.white38 : null,
+      color: t.cancelled ? AppColors.textMuted : null,
     );
     return ListTile(
       dense: true,
@@ -284,8 +293,8 @@ class _SessionDetailScreenState extends State<_SessionDetailScreen> {
       leading: IconButton(
         tooltip: t.cancelled ? 'Khôi phục đơn' : 'Hủy đơn',
         icon: Icon(
-          t.cancelled ? Icons.undo : Icons.delete_outline,
-          color: t.cancelled ? Colors.white : Colors.redAccent,
+          t.cancelled ? Icons.undo_rounded : Icons.delete_outline_rounded,
+          color: t.cancelled ? AppColors.textMuted : AppColors.error,
         ),
         onPressed: () async {
           await widget.ticketService.setTicketCancelled(t, !t.cancelled);

@@ -10,6 +10,7 @@ import '../services/printer_service.dart';
 import '../services/printer_types.dart';
 import '../services/receipt_renderer.dart';
 import '../services/settings_service.dart';
+import '../theme/app_theme.dart';
 
 /// Chỉnh sửa phiếu in: nội dung, cỡ chữ, vị trí từng dòng, xem trước trực tiếp.
 class ReceiptEditor extends StatefulWidget {
@@ -230,13 +231,15 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
         Center(
           child: Container(
             constraints: const BoxConstraints(maxWidth: 320),
-            decoration: BoxDecoration(border: Border.all(color: Colors.grey)),
+            decoration: BoxDecoration(
+              border: Border.all(color: AppColors.border),
+            ),
             child: _previewError.isNotEmpty
                 ? Padding(
                     padding: const EdgeInsets.all(12),
                     child: Text(
                       _previewError,
-                      style: const TextStyle(color: Colors.redAccent),
+                      style: const TextStyle(color: AppColors.error),
                     ),
                   )
                 : _preview == null
@@ -252,14 +255,17 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
           'THÔNG TIN CỬA HÀNG',
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
+        const SizedBox(height: 8),
         TextField(
           controller: _shop,
           decoration: const InputDecoration(labelText: 'Tên cửa hàng'),
         ),
+        const SizedBox(height: 12),
         TextField(
           controller: _phone,
           decoration: const InputDecoration(labelText: 'Số điện thoại'),
         ),
+        const SizedBox(height: 12),
         TextField(
           controller: _footer,
           decoration: const InputDecoration(labelText: 'Lời nhắn cuối phiếu'),
@@ -347,7 +353,7 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
                   onPressed: widget.printer == null ? null : _printCalibration,
-                  icon: const Icon(Icons.straighten),
+                  icon: const Icon(Icons.straighten_rounded),
                   label: const Text('IN PHIẾU CĂN LỀ'),
                 ),
               ],
@@ -365,7 +371,7 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
             ),
             TextButton.icon(
               onPressed: _addLine,
-              icon: const Icon(Icons.add),
+              icon: const Icon(Icons.add_rounded),
               label: const Text('Thêm dòng'),
             ),
           ],
@@ -387,7 +393,7 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
           'Dòng tự nhập có thể chèn: {ten} tên khách, {id} @ID, '
           '{binhluan} bình luận, {tien} thành tiền, {gio} ngày giờ, '
           '{shop} tên cửa hàng, {sdt} số điện thoại.',
-          style: TextStyle(fontSize: 12, color: Colors.white70),
+          style: TextStyle(fontSize: 12, color: AppColors.textMuted),
         ),
         const SizedBox(height: 12),
         Row(
@@ -395,7 +401,7 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
             Expanded(
               child: ElevatedButton.icon(
                 onPressed: _save,
-                icon: const Icon(Icons.save),
+                icon: const Icon(Icons.save_rounded),
                 label: const Text('LƯU MẪU'),
               ),
             ),
@@ -403,7 +409,7 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
             Expanded(
               child: ElevatedButton.icon(
                 onPressed: widget.printer == null ? null : _printTest,
-                icon: const Icon(Icons.print),
+                icon: const Icon(Icons.print_rounded),
                 label: const Text('LƯU & IN THỬ'),
               ),
             ),
@@ -459,7 +465,7 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
       child: ExpansionTile(
         leading: ReorderableDragStartListener(
           index: i,
-          child: const Icon(Icons.drag_handle),
+          child: const Icon(Icons.drag_handle_rounded),
         ),
         title: Text(
           l.field == ReceiptField.custom && l.text.isNotEmpty
@@ -519,15 +525,15 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                   segments: const [
                     ButtonSegment(
                       value: ReceiptAlign.left,
-                      icon: Icon(Icons.format_align_left),
+                      icon: Icon(Icons.format_align_left_rounded),
                     ),
                     ButtonSegment(
                       value: ReceiptAlign.center,
-                      icon: Icon(Icons.format_align_center),
+                      icon: Icon(Icons.format_align_center_rounded),
                     ),
                     ButtonSegment(
                       value: ReceiptAlign.right,
-                      icon: Icon(Icons.format_align_right),
+                      icon: Icon(Icons.format_align_right_rounded),
                     ),
                   ],
                   selected: {l.align},
@@ -563,7 +569,7 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                         _keys.insert(i - 1, _keys.removeAt(i));
                         _changed();
                       },
-                icon: const Icon(Icons.arrow_upward),
+                icon: const Icon(Icons.arrow_upward_rounded),
               ),
               IconButton(
                 tooltip: 'Xuống dưới',
@@ -574,7 +580,7 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                         _keys.insert(i + 1, _keys.removeAt(i));
                         _changed();
                       },
-                icon: const Icon(Icons.arrow_downward),
+                icon: const Icon(Icons.arrow_downward_rounded),
               ),
               const Spacer(),
               TextButton.icon(
@@ -583,10 +589,13 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                   _keys.removeAt(i);
                   _changed();
                 },
-                icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
+                icon: const Icon(
+                  Icons.delete_outline_rounded,
+                  color: AppColors.error,
+                ),
                 label: const Text(
                   'Xóa dòng',
-                  style: TextStyle(color: Colors.redAccent),
+                  style: TextStyle(color: AppColors.error),
                 ),
               ),
             ],

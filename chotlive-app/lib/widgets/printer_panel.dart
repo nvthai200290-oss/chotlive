@@ -2,6 +2,7 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../theme/app_theme.dart';
 import '../services/printer_service.dart';
 import '../services/printer_types.dart';
 import '../services/settings_service.dart';
@@ -67,6 +68,7 @@ class _PrinterPanelState extends State<PrinterPanel> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           DropdownButtonFormField<PrinterDriver>(
+            isExpanded: true,
             initialValue: s.printerDriver,
             decoration: const InputDecoration(labelText: 'Chế độ máy in'),
             items: const [
@@ -99,8 +101,10 @@ class _PrinterPanelState extends State<PrinterPanel> {
             Row(
               children: [
                 Icon(
-                  p.isConnected ? Icons.check_circle : Icons.sync,
-                  color: p.isConnected ? Colors.green : Colors.orange,
+                  p.isConnected
+                      ? Icons.check_circle_rounded
+                      : Icons.sync_rounded,
+                  color: p.isConnected ? AppColors.success : AppColors.warning,
                 ),
                 const SizedBox(width: 6),
                 Text(p.isConnected ? 'K200W đã kết nối' : 'K200W chưa kết nối'),

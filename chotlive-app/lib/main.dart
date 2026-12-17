@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'models/models.dart';
+import 'theme/app_theme.dart';
 import 'services/comment_source.dart';
 import 'services/local_database.dart';
 import 'services/printer_service.dart';
@@ -84,13 +85,20 @@ class ChotLiveApp extends StatelessWidget {
     return MaterialApp(
       title: 'CHOTLIVE',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFFE60023),
-          brightness: Brightness.dark,
-        ),
-        scaffoldBackgroundColor: const Color(0xFF101216),
-        useMaterial3: true,
+      theme: AppTheme.light(),
+      // Cỡ chữ Tiêu chuẩn / Lớn / Rất lớn, nhân với cỡ chữ hệ thống.
+      builder: (context, child) => ListenableBuilder(
+        listenable: settings,
+        builder: (context, _) {
+          final mq = MediaQuery.of(context);
+          final scale = (mq.textScaler.scale(1) * settings.textSize.scale)
+              .clamp(1.0, 2.0)
+              .toDouble();
+          return MediaQuery(
+            data: mq.copyWith(textScaler: TextScaler.linear(scale)),
+            child: child!,
+          );
+        },
       ),
       home: MainShell(
         settings: settings,
@@ -144,11 +152,19 @@ class _MainShellState extends State<MainShell> {
   // Trang con trong Cài đặt (null = danh sách cài đặt).
   int? _settingsPage;
   static const _settingsPages = [
-    (Icons.tune, 'Thiết lập nhanh', 'Tài khoản LIVE, kết nối TikTok, khổ giấy'),
-    (Icons.receipt_long, 'Chỉnh sửa phiếu in', 'Nội dung, cỡ chữ, vị trí'),
-    (Icons.print, 'Máy in', 'Máy in WiFi K200W và Bluetooth'),
-    (Icons.admin_panel_settings, 'Quản trị', 'Đo độ trễ, báo cáo'),
-    (Icons.edit_note, 'Chế độ B', 'In phiếu nhập tay'),
+    (
+      Icons.tune_rounded,
+      'Thiết lập nhanh',
+      'Tài khoản LIVE, kết nối TikTok, khổ giấy',
+    ),
+    (
+      Icons.receipt_long_rounded,
+      'Chỉnh sửa phiếu in',
+      'Nội dung, cỡ chữ, vị trí',
+    ),
+    (Icons.print_rounded, 'Máy in', 'Máy in WiFi K200W và Bluetooth'),
+    (Icons.admin_panel_settings_rounded, 'Quản trị', 'Đo độ trễ, báo cáo'),
+    (Icons.edit_note_rounded, 'Chế độ B', 'In phiếu nhập tay'),
   ];
   void _openSettings(int page) => setState(() {
     _tab = 3;
@@ -203,43 +219,74 @@ class _MainShellState extends State<MainShell> {
         widget.telemetry,
       ]),
       builder: (context, _) {
+        final inSub = _tab == 3 && _settingsPage != null;
+        final liveOn = widget.commentSource.connectionState == 'connected';
+        final printerOn = widget.printerService.isConnected;
         return Scaffold(
           appBar: AppBar(
-            backgroundColor: const Color(0xFF181B22),
-            leading: _tab == 3 && _settingsPage != null
+            toolbarHeight: 64,
+            leading: inSub
                 ? IconButton(
-                    icon: const Icon(Icons.arrow_back),
+                    icon: const Icon(Icons.arrow_back_rounded),
                     onPressed: () => setState(() => _settingsPage = null),
                   )
                 : null,
-            title: Text(
-              _tab == 3 && _settingsPage != null
-                  ? _settingsPages[_settingsPage!].$2
-                  : _tabTitles[_tab],
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-            ),
+            titleSpacing: inSub ? 0 : 16,
+            title: _tab == 0 && !inSub
+                ? const Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'CHOTLIVE',
+                        style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.brand,
+                        ),
+                      ),
+                      Text(
+                        'Chốt đơn thật dễ dàng',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                    ],
+                  )
+                : Text(
+                    inSub
+                        ? _settingsPages[_settingsPage!].$2
+                        : _tabTitles[_tab],
+                  ),
             actions: [
-              _buildBadge(
-                label: widget.commentSource.connectionState == 'connected'
-                    ? 'LIVE'
-                    : 'OFF',
-                color: widget.commentSource.connectionState == 'connected'
-                    ? Colors.green.shade700
-                    : Colors.red.shade800,
+              StatusChip(
+                compact: _tab != 0 || inSub,
+                label: liveOn ? 'LIVE' : 'OFF',
+                icon: liveOn
+                    ? Icons.sensors_rounded
+                    : Icons.sensors_off_rounded,
+                color: liveOn ? AppColors.success : AppColors.error,
+                background: liveOn
+                    ? AppColors.successSoft
+                    : AppColors.errorSoft,
               ),
               const SizedBox(width: 6),
-              GestureDetector(
+              StatusChip(
+                compact: _tab != 0 || inSub,
+                label: printerOn ? 'Máy in OK' : 'Máy in',
+                icon: printerOn
+                    ? Icons.print_rounded
+                    : Icons.print_disabled_rounded,
+                color: printerOn ? AppColors.success : AppColors.warning,
+                background: printerOn
+                    ? AppColors.successSoft
+                    : AppColors.warningSoft,
                 onTap: () => _openSettings(2),
-                child: _buildBadge(
-                  label: widget.printerService.isConnected
-                      ? 'MÁY IN OK'
-                      : 'CHƯA IN',
-                  color: widget.printerService.isConnected
-                      ? Colors.blue.shade700
-                      : Colors.orange.shade800,
-                ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
             ],
           ),
           bottomNavigationBar: NavigationBar(
@@ -250,57 +297,26 @@ class _MainShellState extends State<MainShell> {
             }),
             destinations: const [
               NavigationDestination(
-                icon: Icon(Icons.live_tv),
+                icon: Icon(Icons.live_tv_rounded),
                 label: 'Vào LIVE',
               ),
               NavigationDestination(
-                icon: Icon(Icons.history),
+                icon: Icon(Icons.history_rounded),
                 label: 'Lịch sử in',
               ),
               NavigationDestination(
-                icon: Icon(Icons.summarize),
+                icon: Icon(Icons.summarize_rounded),
                 label: 'Tổng hợp',
               ),
               NavigationDestination(
-                icon: Icon(Icons.settings),
+                icon: Icon(Icons.settings_rounded),
                 label: 'Cài đặt',
               ),
             ],
           ),
-          body: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                child: Text(
-                  widget.printerService.statusMessage,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: Colors.amberAccent,
-                  ),
-                ),
-              ),
-              Expanded(child: _buildScreen()),
-            ],
-          ),
+          body: _buildScreen(),
         );
       },
-    );
-  }
-
-  Widget _buildBadge({required String label, required Color color}) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Text(
-        label,
-        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
-      ),
     );
   }
 
@@ -341,17 +357,69 @@ class _MainShellState extends State<MainShell> {
         return _buildModeBScreen();
     }
     return ListView(
+      padding: const EdgeInsets.only(top: 4, bottom: 16),
       children: [
-        for (var i = 0; i < _settingsPages.length; i++)
-          ListTile(
-            leading: Icon(_settingsPages[i].$1),
-            title: Text(
-              _settingsPages[i].$2,
-              style: const TextStyle(fontWeight: FontWeight.bold),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Row(
+                  children: [
+                    Icon(Icons.format_size_rounded, color: AppColors.brand),
+                    SizedBox(width: 8),
+                    Text(
+                      'Cỡ chữ',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: SegmentedButton<TextSizeLevel>(
+                    showSelectedIcon: false,
+                    segments: [
+                      for (final l in TextSizeLevel.values)
+                        ButtonSegment(value: l, label: Text(l.label)),
+                    ],
+                    selected: {widget.settings.textSize},
+                    onSelectionChanged: (v) =>
+                        widget.settings.saveTextSize(v.first),
+                  ),
+                ),
+              ],
             ),
-            subtitle: Text(_settingsPages[i].$3),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => setState(() => _settingsPage = i),
+          ),
+        ),
+        for (var i = 0; i < _settingsPages.length; i++)
+          Card(
+            child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 6,
+              ),
+              leading: Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: AppColors.brandSoft,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(_settingsPages[i].$1, color: AppColors.brand),
+              ),
+              title: Text(_settingsPages[i].$2),
+              subtitle: Text(_settingsPages[i].$3),
+              trailing: const Icon(
+                Icons.chevron_right_rounded,
+                color: AppColors.textMuted,
+              ),
+              onTap: () => setState(() => _settingsPage = i),
+            ),
           ),
       ],
     );
@@ -419,7 +487,7 @@ class _MainShellState extends State<MainShell> {
             child: const Text('Hủy'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            style: FilledButton.styleFrom(backgroundColor: AppColors.error),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('KẾT THÚC LIVE'),
           ),
@@ -494,115 +562,193 @@ class _MainShellState extends State<MainShell> {
     );
   }
 
+  void _toggleConnect(bool active) {
+    if (active) {
+      widget.commentSource.disconnect();
+    } else {
+      widget.settings.saveLiveAccountOnly(_liveIdController.text);
+      widget.commentSource.connect(
+        relayUrl: widget.settings.relayUrl,
+        uniqueId: _liveIdController.text,
+        direct: widget.settings.directTikTok,
+      );
+    }
+  }
+
   Widget _buildLiveCommentScreen() {
     final isConnected = widget.commentSource.connectionState == 'connected';
     final isConnecting = widget.commentSource.connectionState == 'connecting';
+    final active = isConnected || isConnecting;
+    final printer = widget.printerService;
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.all(8),
-          child: Text(
-            widget.printerService.statusMessage,
-            style: const TextStyle(fontSize: 12, color: Colors.amberAccent),
-          ),
-        ),
-        Container(
-          padding: const EdgeInsets.all(8),
-          color: const Color(0xFF1A1E26),
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _liveIdController,
-                      decoration: const InputDecoration(
-                        isDense: true,
-                        prefixText: '@',
-                        hintText: 'Nhập tài khoản TikTok đang LIVE...',
-                        border: OutlineInputBorder(),
+        // Bảng điều khiển gọn: nhập ID khi chưa LIVE, thu gọn khi đã kết nối
+        // để dành chỗ cho danh sách bình luận.
+        Card(
+          margin: const EdgeInsets.fromLTRB(12, 4, 12, 6),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (!active)
+                  TextField(
+                    controller: _liveIdController,
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'Tài khoản TikTok đang LIVE',
+                      prefixText: '@',
+                      prefixIcon: Icon(Icons.person_search_rounded),
+                    ),
+                    textInputAction: TextInputAction.go,
+                    onSubmitted: (_) => _toggleConnect(false),
+                  )
+                else
+                  Row(
+                    children: [
+                      const Icon(Icons.live_tv_rounded, color: AppColors.brand),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '@${widget.commentSource.activeUniqueId}',
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: active
+                              ? AppColors.error
+                              : AppColors.brand,
+                        ),
+                        onPressed: () => _toggleConnect(active),
+                        icon: Icon(
+                          active
+                              ? Icons.link_off_rounded
+                              : Icons.play_circle_fill_rounded,
+                        ),
+                        label: Text(active ? 'Ngắt kết nối' : 'Kết nối LIVE'),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: isConnected
-                          ? Colors.red.shade700
-                          : Colors.green.shade700,
-                      foregroundColor: Colors.white,
+                    const SizedBox(width: 8),
+                    IconButton.outlined(
+                      tooltip: 'Làm mới bình luận',
+                      style: IconButton.styleFrom(
+                        foregroundColor: AppColors.brand,
+                        side: const BorderSide(
+                          color: AppColors.brand,
+                          width: 1.5,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      onPressed: _refreshComments,
+                      icon: const Icon(Icons.refresh_rounded),
                     ),
-                    onPressed: () {
-                      if (isConnected || isConnecting) {
-                        widget.commentSource.disconnect();
-                      } else {
-                        widget.settings.saveLiveAccountOnly(
-                          _liveIdController.text,
-                        );
-                        widget.commentSource.connect(
-                          relayUrl: widget.settings.relayUrl,
-                          uniqueId: _liveIdController.text,
-                          direct: widget.settings.directTikTok,
-                        );
-                      }
-                    },
-                    child: Text(
-                      isConnected || isConnecting ? 'NGẮT' : 'KẾT NỐI',
+                    const SizedBox(width: 8),
+                    IconButton.outlined(
+                      tooltip: 'Kết thúc phiên LIVE',
+                      style: IconButton.styleFrom(
+                        foregroundColor: AppColors.error,
+                        side: const BorderSide(
+                          color: AppColors.error,
+                          width: 1.5,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      onPressed: _endLiveSession,
+                      icon: const Icon(Icons.stop_circle_rounded),
                     ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  widget.commentSource.statusMessage.isEmpty
+                      ? 'Nhập ID rồi bấm Kết nối LIVE.'
+                      : widget.commentSource.statusMessage,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    color: AppColors.textMuted,
                   ),
-                  const SizedBox(width: 6),
-                  ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.blueGrey.shade700,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                    ),
-                    onPressed: _refreshComments,
-                    icon: const Icon(Icons.refresh, size: 18),
-                    label: const Text('LÀM MỚI'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.redAccent,
-                    side: const BorderSide(color: Colors.redAccent),
-                  ),
-                  onPressed: _endLiveSession,
-                  icon: const Icon(Icons.stop_circle_outlined),
-                  label: Text(
-                    widget.settings.liveSessionId.isEmpty
-                        ? 'KẾT THÚC LIVE (chưa có phiếu trong phiên)'
-                        : 'KẾT THÚC LIVE (chốt phiên này)',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+        ),
+        // Chỉ báo máy in khi có vấn đề (trạng thái OK đã có ở góc trên).
+        if (!printer.isConnected && printer.statusMessage.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+            child: Material(
+              color: AppColors.warningSoft,
+              borderRadius: BorderRadius.circular(12),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => _openSettings(2),
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.print_disabled_rounded,
+                        color: AppColors.warning,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          printer.statusMessage,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            color: AppColors.warning,
+                            fontWeight: FontWeight.w600,
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-              const SizedBox(height: 4),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Text(
-                      widget.commentSource.statusMessage,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: Colors.white70,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+          child: Row(
+            children: [
+              const Text(
+                'Bình luận mới',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '${_comments.length} BL • '
+                  'trễ ${widget.telemetry.totalRelayToUiP95} ms',
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: AppColors.textMuted,
                   ),
-                  Text(
-                    'P95: ${widget.telemetry.totalRelayToUiP95} ms | SL: ${_comments.length}',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: Colors.amberAccent,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ],
           ),
@@ -613,165 +759,190 @@ class _MainShellState extends State<MainShell> {
                   child: Padding(
                     padding: EdgeInsets.all(24),
                     child: Text(
-                      'Chưa có bình luận.\nNhập ID kênh đang LIVE và bấm KẾT NỐI.\nChạm trực tiếp vào bất kỳ bình luận nào để máy in nhiệt in phiếu ngay lập tức.',
+                      'Chưa có bình luận.\nNhập ID kênh đang LIVE và bấm Kết nối LIVE.\nChạm vào bình luận để in phiếu ngay.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.white54),
+                      style: TextStyle(
+                        fontSize: 16,
+                        color: AppColors.textMuted,
+                        height: 1.5,
+                      ),
                     ),
                   ),
                 )
               : ListView.builder(
+                  padding: const EdgeInsets.only(bottom: 12),
                   itemCount: _comments.length,
-                  itemBuilder: (context, index) {
-                    final item = _comments[index];
-                    // Nền trắng, chữ đen. Trạng thái chỉ thể hiện bằng viền.
-                    Color border = Colors.black26;
-                    if (item.lastPrintStatus == 'printing') {
-                      border = Colors.amber.shade700;
-                    }
-                    if (item.lastPrintStatus == 'transmitted') {
-                      border = Colors.green.shade700;
-                    }
-                    if (item.lastPrintStatus == 'error') {
-                      border = Colors.red.shade700;
-                    }
-                    if (item.cancelled) border = Colors.black54;
-                    final amount = parseOrderAmount(item.comment);
-                    const black = Colors.black;
-                    return Card(
-                      color: Colors.white,
-                      surfaceTintColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                        side: BorderSide(color: border, width: 2),
-                      ),
-                      margin: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      child: InkWell(
-                        onTap: () => _printComment(item),
-                        child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Row(
-                            children: [
-                              _CustomerAvatar(
-                                url: item.avatarUrl,
-                                name: item.nickname,
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    // 1. Tên tài khoản
-                                    Text(
-                                      item.nickname,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        color: black,
-                                        fontSize: 16,
-                                      ),
-                                    ),
-                                    // 2. ID ngắn gọn @...
-                                    if (formatTikTokId(
-                                      item.uniqueId,
-                                    ).isNotEmpty)
-                                      Text(
-                                        formatTikTokId(item.uniqueId),
-                                        style: const TextStyle(
-                                          color: black,
-                                          fontSize: 14,
-                                        ),
-                                      ),
-                                    const SizedBox(height: 4),
-                                    // 3. Nội dung bình luận
-                                    Text(
-                                      item.comment,
-                                      style: TextStyle(
-                                        fontSize: 19,
-                                        fontWeight: FontWeight.w600,
-                                        color: black,
-                                        decoration: item.cancelled
-                                            ? TextDecoration.lineThrough
-                                            : null,
-                                      ),
-                                    ),
-                                    if (amount > 0)
-                                      Text(
-                                        '= ${formatVnd(amount)}',
-                                        style: const TextStyle(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.bold,
-                                          color: black,
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  Text(
-                                    item.cancelled
-                                        ? 'ĐÃ HỦY'
-                                        : item.printCount > 0
-                                        ? 'ĐÃ IN (${item.printCount})'
-                                        : item.lastPrintStatus == 'shared'
-                                        ? 'ĐÃ CHIA SẺ'
-                                        : item.lastPrintStatus == 'blocked'
-                                        ? 'CHƯA GỬI'
-                                        : '',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 12,
-                                      color: black,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      FilledButton.icon(
-                                        style: FilledButton.styleFrom(
-                                          visualDensity: VisualDensity.compact,
-                                        ),
-                                        icon: const Icon(Icons.print, size: 18),
-                                        label: const Text('IN'),
-                                        onPressed: () => _printComment(item),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      OutlinedButton.icon(
-                                        style: OutlinedButton.styleFrom(
-                                          visualDensity: VisualDensity.compact,
-                                          foregroundColor: item.cancelled
-                                              ? Colors.white
-                                              : Colors.redAccent,
-                                        ),
-                                        icon: Icon(
-                                          item.cancelled
-                                              ? Icons.undo
-                                              : Icons.delete_outline,
-                                          size: 18,
-                                        ),
-                                        label: Text(
-                                          item.cancelled ? 'KHÔI PHỤC' : 'HỦY',
-                                        ),
-                                        onPressed: () => _cancelComment(item),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  },
+                  itemBuilder: (context, index) =>
+                      _commentCard(_comments[index]),
                 ),
         ),
       ],
+    );
+  }
+
+  Widget _commentCard(LiveComment item) {
+    // Trạng thái thể hiện bằng viền + nhãn: xanh = đã in, đỏ = lỗi.
+    var border = AppColors.border;
+    var borderWidth = 1.5;
+    String status = '';
+    var statusColor = AppColors.textMuted;
+    var statusBg = AppColors.background;
+    IconData statusIcon = Icons.info_rounded;
+    switch (item.lastPrintStatus) {
+      case 'printing':
+        border = AppColors.warning;
+        borderWidth = 2;
+        status = 'Đang in…';
+        statusColor = AppColors.warning;
+        statusBg = AppColors.warningSoft;
+        statusIcon = Icons.hourglass_top_rounded;
+      case 'transmitted':
+        border = AppColors.success;
+        borderWidth = 2.5;
+        status = 'Đã in (${item.printCount})';
+        statusColor = AppColors.success;
+        statusBg = AppColors.successSoft;
+        statusIcon = Icons.check_circle_rounded;
+      case 'error':
+        border = AppColors.error;
+        borderWidth = 2.5;
+        status = 'Lỗi in, chạm để in lại';
+        statusColor = AppColors.error;
+        statusBg = AppColors.errorSoft;
+        statusIcon = Icons.error_rounded;
+      case 'shared':
+        status = 'Đã chia sẻ';
+        statusIcon = Icons.share_rounded;
+      case 'blocked':
+        status = 'Chưa gửi';
+        statusColor = AppColors.warning;
+        statusBg = AppColors.warningSoft;
+        statusIcon = Icons.block_rounded;
+    }
+    if (item.cancelled) {
+      border = AppColors.textMuted;
+      borderWidth = 1.5;
+      status = 'Đã hủy';
+      statusColor = AppColors.textMuted;
+      statusBg = AppColors.background;
+      statusIcon = Icons.cancel_rounded;
+    }
+    final amount = parseOrderAmount(item.comment);
+    final id = formatTikTokId(item.uniqueId);
+    final muted = item.cancelled;
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: border, width: borderWidth),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _printComment(item),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 12, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _CustomerAvatar(url: item.avatarUrl, name: item.nickname),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.nickname,
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.text,
+                          ),
+                        ),
+                        if (id.isNotEmpty)
+                          Text(
+                            id,
+                            style: const TextStyle(
+                              fontSize: 15,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                        const SizedBox(height: 6),
+                        Text(
+                          item.comment,
+                          style: TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w600,
+                            height: 1.3,
+                            color: muted ? AppColors.textMuted : AppColors.text,
+                            decoration: muted
+                                ? TextDecoration.lineThrough
+                                : null,
+                          ),
+                        ),
+                        if (amount > 0)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text(
+                              formatVnd(amount),
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                                color: muted
+                                    ? AppColors.textMuted
+                                    : AppColors.brand,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: status.isEmpty
+                          ? const SizedBox.shrink()
+                          : StatusChip(
+                              label: status,
+                              icon: statusIcon,
+                              color: statusColor,
+                              background: statusBg,
+                            ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: item.cancelled ? 'Khôi phục đơn' : 'Hủy đơn',
+                    style: IconButton.styleFrom(
+                      foregroundColor: item.cancelled
+                          ? AppColors.textMuted
+                          : AppColors.error,
+                    ),
+                    onPressed: () => _cancelComment(item),
+                    icon: Icon(
+                      item.cancelled
+                          ? Icons.undo_rounded
+                          : Icons.delete_outline_rounded,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  FilledButton.icon(
+                    onPressed: () => _printComment(item),
+                    icon: const Icon(Icons.print_rounded, size: 20),
+                    label: Text(item.printCount > 0 ? 'In lại' : 'In phiếu'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -802,33 +973,29 @@ class _MainShellState extends State<MainShell> {
           style: TextStyle(
             fontWeight: FontWeight.bold,
             fontSize: 16,
-            color: Colors.cyanAccent,
+            color: AppColors.brand,
           ),
         ),
         const SizedBox(height: 6),
         const Text(
           'Kế thừa từ chức năng "+ Thêm bình luận thủ công / Mẫu thử B1" trong bản THAO-NGUYEN-LIVE cũ, giúp in nhanh phiếu cho khách đặt ngoài luồng hoặc kiểm tra máy in.',
-          style: TextStyle(fontSize: 13, color: Colors.white70),
+          style: TextStyle(fontSize: 13, color: AppColors.textMuted),
         ),
         const SizedBox(height: 16),
         TextField(
           controller: customerCtrl,
-          decoration: const InputDecoration(
-            labelText: 'Tên khách hàng',
-            border: OutlineInputBorder(),
-          ),
+          decoration: const InputDecoration(labelText: 'Tên khách hàng'),
         ),
         const SizedBox(height: 12),
         TextField(
           controller: contentCtrl,
           decoration: const InputDecoration(
             labelText: 'Nội dung đơn / Bình luận',
-            border: OutlineInputBorder(),
           ),
         ),
         const SizedBox(height: 16),
         ElevatedButton.icon(
-          icon: const Icon(Icons.print),
+          icon: const Icon(Icons.print_rounded),
           label: const Text('IN PHIẾU THỦ CÔNG NGAY'),
           onPressed: () async {
             if (contentCtrl.text.trim().isEmpty) return;
@@ -923,11 +1090,11 @@ class _CustomerAvatar extends StatelessWidget {
       width: size,
       height: size,
       alignment: Alignment.center,
-      color: Colors.grey.shade300,
+      color: AppColors.lavenderSoft,
       child: Text(
         initial,
         style: const TextStyle(
-          color: Colors.black,
+          color: AppColors.lavender,
           fontSize: 20,
           fontWeight: FontWeight.bold,
         ),

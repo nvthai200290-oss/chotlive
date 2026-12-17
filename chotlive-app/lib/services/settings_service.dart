@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'printer_types.dart';
 import '../models/receipt_template.dart';
+import '../theme/app_theme.dart';
 
 class SettingsService extends ChangeNotifier {
   late SharedPreferences _prefs;
@@ -29,8 +30,15 @@ class SettingsService extends ChangeNotifier {
 
   /// Bố cục phiếu in (vị trí, cỡ chữ, nội dung từng dòng).
   ReceiptTemplate receiptTemplate = ReceiptTemplate.standard;
+
+  /// Cỡ chữ giao diện: Tiêu chuẩn / Lớn / Rất lớn.
+  TextSizeLevel textSize = TextSizeLevel.standard;
   Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
+    textSize = TextSizeLevel.values.firstWhere(
+      (e) => e.name == _prefs.getString('textSize'),
+      orElse: () => TextSizeLevel.standard,
+    );
     receiptTemplate = ReceiptTemplate.decode(
       _prefs.getString('receiptTemplate'),
     );
@@ -118,6 +126,12 @@ class SettingsService extends ChangeNotifier {
   Future<void> saveLiveAccountOnly(String newUniqueId) async {
     tiktokUniqueId = newUniqueId.trim().replaceFirst(RegExp(r'^@+'), '');
     await _prefs.setString('tiktokUniqueId', tiktokUniqueId);
+    notifyListeners();
+  }
+
+  Future<void> saveTextSize(TextSizeLevel level) async {
+    textSize = level;
+    await _prefs.setString('textSize', level.name);
     notifyListeners();
   }
 

@@ -43,6 +43,7 @@ class ReceiptRenderer {
           text: text,
           style: TextStyle(
             color: Colors.black,
+            fontFamily: 'Roboto',
             fontSize: size * r.fontScale,
             fontWeight: bold ? FontWeight.bold : FontWeight.normal,
           ),

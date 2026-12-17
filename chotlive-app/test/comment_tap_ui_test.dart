@@ -58,6 +58,10 @@ void main() {
   testWidgets(
     'comments appear first; each tap dispatches without a confirmation dialog',
     (tester) async {
+      // Màn hình điện thoại 1080×2400 (≈ 412×915 dp).
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.625;
+      addTearDown(tester.view.reset);
       final settings = SettingsService(), telemetry = TelemetryService();
       final db = FakeDatabase(),
           source = FakeSource(telemetry),
@@ -115,7 +119,10 @@ void main() {
         'Quản trị',
         'Chế độ B',
       ]) {
-        expect(find.text(item), findsOneWidget);
+        expect(
+          find.descendant(of: find.byType(ListTile), matching: find.text(item)),
+          findsOneWidget,
+        );
       }
       await tester.pumpWidget(const SizedBox());
       printer.dispose();
