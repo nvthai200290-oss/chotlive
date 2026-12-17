@@ -144,11 +144,12 @@ String buildDayCsv(DaySummary s) {
   final d =
       '${s.day.day.toString().padLeft(2, '0')}/${s.day.month.toString().padLeft(2, '0')}/${s.day.year}';
   b.writeln('TỔNG HỢP CHỐT ĐƠN NGÀY $d');
-  b.writeln('Tổng đơn,${s.orderCount}');
+  b.writeln('Tổng sản phẩm,${s.orderCount}');
+  b.writeln('Tổng khách hàng,${s.accounts.length}');
   b.writeln('Tổng tiền (đồng),${s.totalAmount}');
   b.writeln();
   b.writeln('THEO TÀI KHOẢN');
-  b.writeln('STT,Tên TikTok,ID TikTok,Số đơn,Tổng tiền (đồng)');
+  b.writeln('STT,Tên TikTok,ID TikTok,Số sản phẩm,Tổng tiền (đồng)');
   for (var i = 0; i < s.accounts.length; i++) {
     final a = s.accounts[i];
     b.writeln(

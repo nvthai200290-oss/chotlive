@@ -9,7 +9,7 @@ import '../services/local_database.dart';
 import '../services/order_amount.dart';
 import '../services/order_file_service.dart';
 
-/// Nút "Tổng hợp": tổng đơn, tổng tiền trong ngày và theo từng tài khoản TikTok.
+/// Nút "Tổng hợp": tổng sản phẩm, tổng khách hàng, tổng tiền trong ngày và theo từng tài khoản TikTok.
 class OrderSummaryScreen extends StatefulWidget {
   final LocalDatabase db;
   final BluetoothBridge bridge;
@@ -105,8 +105,18 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
             const SizedBox(height: 8),
             Row(
               children: [
-                _tile('TỔNG ĐƠN', '${s.orderCount}', Colors.blue.shade700),
+                _tile('TỔNG SẢN PHẨM', '${s.orderCount}', Colors.blue.shade700),
                 const SizedBox(width: 8),
+                _tile(
+                  'TỔNG KHÁCH HÀNG',
+                  '${s.accounts.length}',
+                  Colors.purple.shade700,
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
                 _tile(
                   'TỔNG TIỀN',
                   formatVnd(s.totalAmount),
@@ -116,7 +126,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
             ),
             const SizedBox(height: 4),
             Text(
-              '${s.accounts.length} tài khoản. Chạm in lại cùng một bình luận chỉ tính 1 đơn.',
+              'Chạm in lại cùng một bình luận chỉ tính 1 sản phẩm.',
               style: const TextStyle(fontSize: 12, color: Colors.white70),
             ),
             const SizedBox(height: 8),
@@ -211,7 +221,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
         withTikTokId(a.nickname, a.uniqueId),
         style: const TextStyle(fontWeight: FontWeight.bold),
       ),
-      subtitle: Text('${a.orderCount} đơn • ${formatVnd(a.totalAmount)}'),
+      subtitle: Text('${a.orderCount} sản phẩm • ${formatVnd(a.totalAmount)}'),
       children: [
         for (final t in a.orders)
           ListTile(

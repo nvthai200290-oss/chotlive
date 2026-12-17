@@ -112,7 +112,7 @@ class _HistorySessionsScreenState extends State<HistorySessionsScreen> {
                         style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
                       subtitle: Text(
-                        '${sessionTime(s)}\n${s.orderCount} đơn • ${s.accountCount} tài khoản'
+                        '${sessionTime(s)}\n${s.orderCount} sản phẩm • ${s.accountCount} khách hàng'
                         '${s.cancelledCount > 0 ? ' • ${s.cancelledCount} đã hủy' : ''}',
                       ),
                       isThreeLine: true,
@@ -227,8 +227,8 @@ class _SessionDetailScreenState extends State<_SessionDetailScreen> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
-                      _stat('Tổng đơn', '${s.orderCount}'),
-                      _stat('Tài khoản', '${s.accountCount}'),
+                      _stat('Sản phẩm', '${s.orderCount}'),
+                      _stat('Khách hàng', '${s.accountCount}'),
                       _stat('Tổng tiền', formatVnd(s.totalAmount)),
                     ],
                   ),
@@ -261,7 +261,7 @@ class _SessionDetailScreenState extends State<_SessionDetailScreen> {
           style: const TextStyle(fontWeight: FontWeight.bold),
         ),
         subtitle: Text(
-          '${id.isEmpty ? '' : '$id • '}${a.orderCount} đơn • ${formatVnd(a.totalAmount)}',
+          '${id.isEmpty ? '' : '$id • '}${a.orderCount} sản phẩm • ${formatVnd(a.totalAmount)}',
         ),
         children: [for (final t in a.tickets) _ticketRow(t)],
       ),
