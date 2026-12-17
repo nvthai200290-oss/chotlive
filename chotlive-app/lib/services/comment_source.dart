@@ -214,6 +214,7 @@ class CommentSource extends ChangeNotifier {
         msgId: 'tt_${received}_${++_directSeq}',
         uniqueId: username,
         userId: userId,
+        avatarUrl: pickAvatarUrl(user),
         nickname: nickname.isNotEmpty
             ? nickname
             : (username.isNotEmpty ? username : 'Người xem TikTok'),
@@ -252,6 +253,7 @@ class CommentSource extends ChangeNotifier {
             msgId: '${data['msg_id'] ?? received}',
             uniqueId: username,
             userId: userId,
+            avatarUrl: '${data['avatar_url'] ?? ''}',
             nickname: '${data['nickname'] ?? 'Khách'}',
             comment: '${data['comment'] ?? ''}',
             tRelayRecv: (data['t_relay_recv'] as num?)?.toInt() ?? received,
@@ -374,6 +376,23 @@ class CommentSource extends ChangeNotifier {
 }
 
 /// "@shop", "https://www.tiktok.com/@shop/live" -> "shop"
+/// Link ảnh đại diện từ dữ liệu người bình luận (bản nhỏ trước cho nhẹ).
+/// Bỏ ảnh .heic vì Android cũ không hiển thị được.
+String pickAvatarUrl(Map user) {
+  for (final key in ['avatarThumb', 'avatarMedium', 'avatarLarge']) {
+    final img = user[key];
+    if (img is! Map) continue;
+    final urls = img['urlList'];
+    if (urls is! List) continue;
+    final good = urls
+        .map((u) => '$u'.trim())
+        .where((u) => u.startsWith('http') && !u.contains('.heic'))
+        .toList();
+    if (good.isNotEmpty) return good.first;
+  }
+  return '';
+}
+
 /// Username TikTok hợp lệ: chữ, số, dấu chấm, gạch dưới, tối đa 24 ký tự.
 /// Loại bỏ sec_uid (MS4wLj...), UID số và mọi chuỗi mã kỹ thuật dài.
 final _usernamePattern = RegExp(r'^[A-Za-z0-9._]{1,24}$');

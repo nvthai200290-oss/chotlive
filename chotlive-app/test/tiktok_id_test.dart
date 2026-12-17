@@ -38,4 +38,19 @@ void main() {
       'shop.vn',
     );
   });
+
+  test('pickAvatarUrl takes the first non-heic avatar link', () {
+    expect(
+      pickAvatarUrl({
+        'avatarThumb': {
+          'urlList': [
+            'https://p16.tiktokcdn.com/a.heic',
+            'https://p16.tiktokcdn.com/a.webp',
+          ],
+        },
+      }),
+      'https://p16.tiktokcdn.com/a.webp',
+    );
+    expect(pickAvatarUrl({}), '');
+  });
 }

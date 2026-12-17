@@ -20,6 +20,22 @@ function pickUsername(...values) {
   }
   return '';
 }
+// First usable avatar URL across v1 (profilePictureUrl) and v2 protobuf shapes.
+function pickAvatar(user, data) {
+  const lists = [
+    user.profilePictureUrl, data.profilePictureUrl,
+    user.avatarThumb?.urlList, user.avatarThumb?.url,
+    user.profilePicture?.urlList, user.profilePicture?.url,
+    user.avatarMedium?.urlList, user.avatarLarge?.urlList,
+    data.userDetails?.profilePictureUrls,
+  ];
+  for (const v of lists) {
+    for (const u of Array.isArray(v) ? v : [v]) {
+      if (typeof u === 'string' && /^https?:\/\//.test(u) && !u.includes('.heic')) return u;
+    }
+  }
+  return '';
+}
 function normalizeChat(event, receivedAt = Date.now()) {
   if (!event || typeof event !== 'object') return null;
   const data = event.data && typeof event.data === 'object' && event.event === 'chat'
@@ -38,10 +54,11 @@ function normalizeChat(event, receivedAt = Date.now()) {
     type: 'chat',
     msg_id: msgId,
     unique_id: username,
+    avatar_url: pickAvatar(user, data),
     user_id: userId,
     nickname,
     comment,
     t_relay_recv: receivedAt,
   };
 }
-module.exports = { normalizeChat, firstText, pickUsername };
+module.exports = { normalizeChat, firstText, pickUsername, pickAvatar };

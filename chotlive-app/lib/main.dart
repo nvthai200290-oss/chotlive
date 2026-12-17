@@ -654,6 +654,11 @@ class _MainShellState extends State<MainShell> {
                           padding: const EdgeInsets.all(12),
                           child: Row(
                             children: [
+                              _CustomerAvatar(
+                                url: item.avatarUrl,
+                                name: item.nickname,
+                              ),
+                              const SizedBox(width: 10),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -899,6 +904,49 @@ class _MainShellState extends State<MainShell> {
           ],
         ),
       ],
+    );
+  }
+}
+
+/// Ảnh đại diện TikTok của khách; không có ảnh thì hiện chữ cái đầu của tên.
+class _CustomerAvatar extends StatelessWidget {
+  final String url, name;
+  const _CustomerAvatar({required this.url, required this.name});
+
+  @override
+  Widget build(BuildContext context) {
+    const size = 48.0;
+    final initial = name.trim().isEmpty
+        ? '?'
+        : name.trim().characters.first.toUpperCase();
+    final fallback = Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      color: Colors.grey.shade300,
+      child: Text(
+        initial,
+        style: const TextStyle(
+          color: Colors.black,
+          fontSize: 20,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+    );
+    return ClipOval(
+      child: url.isEmpty
+          ? fallback
+          : Image.network(
+              url,
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+              cacheWidth: 96,
+              gaplessPlayback: true,
+              errorBuilder: (_, _, _) => fallback,
+              loadingBuilder: (_, child, progress) =>
+                  progress == null ? child : fallback,
+            ),
     );
   }
 }

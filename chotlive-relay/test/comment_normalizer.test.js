@@ -52,3 +52,11 @@ test('sec_uid / numeric ids are never shown as the TikTok @username', () => {
     displayId: 'MS4wLjABAAAAabcdefghijklmnopqrstuvwxyz', nickname: 'Khách' }, content: '10' });
   assert.equal(y.unique_id, '');
 });
+
+test('avatar URL is passed through from v1 and v2 payloads', () => {
+  const v2 = normalizeChat({ user: { uniqueId: 'a', avatarThumb: { urlList: ['https://p16.tiktokcdn.com/x.heic', 'https://p16.tiktokcdn.com/x.webp'] } }, content: 'hi' });
+  assert.equal(v2.avatar_url, 'https://p16.tiktokcdn.com/x.webp');
+  const v1 = normalizeChat({ uniqueId: 'b', profilePictureUrl: 'https://p77.tiktokcdn.com/y.jpeg', comment: 'hi' });
+  assert.equal(v1.avatar_url, 'https://p77.tiktokcdn.com/y.jpeg');
+  assert.equal(normalizeChat({ uniqueId: 'c', comment: 'hi' }).avatar_url, '');
+});

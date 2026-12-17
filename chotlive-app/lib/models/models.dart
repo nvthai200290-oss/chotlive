@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 class LiveComment {
   final String msgId, uniqueId, nickname, comment;
   final String userId; // numeric TikTok UID, may be empty
+  final String avatarUrl; // ảnh đại diện TikTok của khách, có thể rỗng
   final int tRelayRecv, tAppRecv;
   int? tUiRender;
   int printCount = 0;
@@ -15,6 +16,7 @@ class LiveComment {
     required this.nickname,
     required this.comment,
     this.userId = '',
+    this.avatarUrl = '',
     required this.tRelayRecv,
     required this.tAppRecv,
   });
