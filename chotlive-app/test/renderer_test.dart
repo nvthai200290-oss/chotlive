@@ -47,9 +47,9 @@ void main() {
       }
       expect(rows, greaterThan(100));
       expect(ink, greaterThan(50), reason: 'receipt must not be blank');
-      expect(chunks.last, [0x1b, 0x64, 5]);
+      expect(chunks.last, [0x1b, 0x64, 4]);
       final cut = await renderer.escPosChunks(receipt, 576, true);
-      expect(cut.last, [0x1b, 0x64, 5, 0x1d, 0x56, 0x41, 0]);
+      expect(cut.last, [0x1d, 0x56, 0x41, 0]);
       final joined = await renderer.escPos(receipt, 576, true);
       expect(joined.length, cut.fold<int>(0, (s, c) => s + c.length));
     },

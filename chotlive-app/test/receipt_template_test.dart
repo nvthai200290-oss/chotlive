@@ -105,4 +105,44 @@ void main() {
     expect(big.height, greaterThan(small.height));
     expect(big.width, 576);
   });
+
+  test('calibration ticket spans the full print width', () async {
+    final img = await ReceiptRenderer().render(
+      const ReceiptData(
+        shopName: '',
+        shopPhone: '',
+        nickname: '',
+        uniqueId: '',
+        comment: '',
+        footer: '',
+        time: '',
+        fontScale: 1,
+        calibration: true,
+      ),
+      576,
+    );
+    expect(img.width, 576);
+    expect(img.height, 360);
+  });
+
+  test('top/bottom padding controls receipt length', () async {
+    Future<int> h(int top, int bottom) async => (await ReceiptRenderer().render(
+      ReceiptData(
+        shopName: 'S',
+        shopPhone: '',
+        nickname: 'A',
+        uniqueId: '',
+        comment: 'x',
+        footer: '',
+        time: '',
+        fontScale: 1,
+        template: ReceiptTemplate.standard.copyWith(
+          topPad: top,
+          bottomPad: bottom,
+        ),
+      ),
+      576,
+    )).height;
+    expect(await h(40, 40) - await h(0, 0), 80);
+  });
 }

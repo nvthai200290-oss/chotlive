@@ -99,10 +99,16 @@ class ReceiptTemplate {
   final List<ReceiptLine> lines;
   final int marginLeft; // lề trái/phải, điểm ảnh
   final int lineGap; // khoảng cách giữa các dòng, điểm ảnh
+  final int topPad; // khoảng trắng đầu phiếu, điểm ảnh
+  final int bottomPad; // khoảng trắng cuối phiếu (trước chỗ cắt), điểm ảnh
+  final int cutFeedMm; // đẩy thêm giấy trước khi cắt, mm (0 = cắt sát chữ)
   const ReceiptTemplate({
     required this.lines,
     this.marginLeft = 12,
     this.lineGap = 8,
+    this.topPad = 4,
+    this.bottomPad = 8,
+    this.cutFeedMm = 0,
   });
 
   /// Bố cục mặc định, giống phiếu trước khi có trình chỉnh sửa.
@@ -142,16 +148,25 @@ class ReceiptTemplate {
     List<ReceiptLine>? lines,
     int? marginLeft,
     int? lineGap,
+    int? topPad,
+    int? bottomPad,
+    int? cutFeedMm,
   }) => ReceiptTemplate(
     lines: lines ?? this.lines,
     marginLeft: marginLeft ?? this.marginLeft,
     lineGap: lineGap ?? this.lineGap,
+    topPad: topPad ?? this.topPad,
+    bottomPad: bottomPad ?? this.bottomPad,
+    cutFeedMm: cutFeedMm ?? this.cutFeedMm,
   );
 
   String encode() => jsonEncode({
     'lines': [for (final l in lines) l.toJson()],
     'marginLeft': marginLeft,
     'lineGap': lineGap,
+    'topPad': topPad,
+    'bottomPad': bottomPad,
+    'cutFeedMm': cutFeedMm,
   });
 
   static ReceiptTemplate decode(String? raw) {
@@ -167,6 +182,9 @@ class ReceiptTemplate {
         lines: lines,
         marginLeft: ((m['marginLeft'] as num?)?.toInt() ?? 12).clamp(0, 120),
         lineGap: ((m['lineGap'] as num?)?.toInt() ?? 8).clamp(0, 60),
+        topPad: ((m['topPad'] as num?)?.toInt() ?? 4).clamp(0, 400),
+        bottomPad: ((m['bottomPad'] as num?)?.toInt() ?? 8).clamp(0, 400),
+        cutFeedMm: ((m['cutFeedMm'] as num?)?.toInt() ?? 0).clamp(0, 30),
       );
     } catch (_) {
       return standard;

@@ -25,7 +25,7 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
   late List<ReceiptLine> _lines;
   late List<int> _keys; // khóa cố định cho từng dòng khi kéo/sửa
   int _nextKey = 0;
-  late int _margin, _gap;
+  late int _margin, _gap, _top, _bottom, _cutFeed;
   late double _scale;
   Uint8List? _preview;
   int _previewHeight = 0;
@@ -55,6 +55,9 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
     _keys = [for (final _ in t.lines) _nextKey++];
     _margin = t.marginLeft;
     _gap = t.lineGap;
+    _top = t.topPad;
+    _bottom = t.bottomPad;
+    _cutFeed = t.cutFeedMm;
   }
 
   @override
@@ -66,8 +69,14 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
     super.dispose();
   }
 
-  ReceiptTemplate get _template =>
-      ReceiptTemplate(lines: _lines, marginLeft: _margin, lineGap: _gap);
+  ReceiptTemplate get _template => ReceiptTemplate(
+    lines: _lines,
+    marginLeft: _margin,
+    lineGap: _gap,
+    topPad: _top,
+    bottomPad: _bottom,
+    cutFeedMm: _cutFeed,
+  );
 
   ReceiptData get _sample => ReceiptData(
     shopName: _shop.text.trim(),
@@ -145,6 +154,24 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
             ok
                 ? 'Đã lưu và gửi phiếu in thử.'
                 : 'Đã lưu, nhưng chưa in được: ${printer.statusMessage}',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _printCalibration() async {
+    final printer = widget.printer;
+    if (printer == null) return;
+    await _save(quiet: true);
+    final ok = await printer.printCalibration();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ok
+                ? 'Đã in phiếu căn lề. Xem hướng dẫn đọc phiếu bên dưới.'
+                : 'Chưa in được: ${printer.statusMessage}',
           ),
         ),
       );
@@ -261,6 +288,71 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
           40,
           20,
           (v) => _gap = v.round(),
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          'KHOẢNG TRẮNG TRÊN / DƯỚI VÀ CẮT GIẤY',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        _slider(
+          'Khoảng trắng đầu phiếu: ${(_top / 8).toStringAsFixed(1)} mm',
+          _top.toDouble(),
+          0,
+          80,
+          20,
+          (v) => _top = v.round(),
+        ),
+        _slider(
+          'Khoảng trắng cuối phiếu: ${(_bottom / 8).toStringAsFixed(1)} mm',
+          _bottom.toDouble(),
+          0,
+          80,
+          20,
+          (v) => _bottom = v.round(),
+        ),
+        _slider(
+          'Đẩy thêm giấy trước khi cắt: $_cutFeed mm'
+          '${_cutFeed == 0 ? ' (cắt sát chữ)' : ''}',
+          _cutFeed.toDouble(),
+          0,
+          20,
+          20,
+          (v) => _cutFeed = v.round(),
+        ),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'KIỂM TRA GIẤY IN RA',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  '1. Bấm IN PHIẾU CĂN LỀ. Máy in ra một khung đen có vạch '
+                  'mỗi 10 mm.\n'
+                  '2. Khung đen là mép vùng in. Nếu khung lệch hẳn về một bên, '
+                  'tăng "Lề trái/phải" hoặc dùng "Lùi vào" cho từng dòng.\n'
+                  '3. Nét đứt dọc là lề chữ hiện tại. Muốn chữ sát mép hơn thì '
+                  'giảm "Lề trái/phải".\n'
+                  '4. Khoảng trắng phía trên chữ khoảng 1,5 cm là khoảng cách cố '
+                  'định từ đầu in tới dao cắt của máy, app không bỏ được. '
+                  'Khoảng trắng phía dưới chỉnh bằng "Khoảng trắng cuối phiếu" '
+                  'và "Đẩy thêm giấy trước khi cắt".\n'
+                  '5. Chỉnh xong bấm LƯU & IN THỬ để xem phiếu thật.',
+                  style: TextStyle(fontSize: 13),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: widget.printer == null ? null : _printCalibration,
+                  icon: const Icon(Icons.straighten),
+                  label: const Text('IN PHIẾU CĂN LỀ'),
+                ),
+              ],
+            ),
+          ),
         ),
         const SizedBox(height: 8),
         Row(

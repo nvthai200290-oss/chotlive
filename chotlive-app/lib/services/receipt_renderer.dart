@@ -24,8 +24,9 @@ class ReceiptRenderer {
       Paint()..color = Colors.white,
     );
     final t = r.template;
+    if (r.calibration) return _calibration(width, t);
     final margin = t.marginLeft.toDouble();
-    double y = 12;
+    double y = t.topPad.toDouble();
     void block(
       String text,
       double size, {
@@ -96,7 +97,103 @@ class ReceiptRenderer {
     }
     final picture = recorder.endRecording();
     try {
-      return await picture.toImage(width, (y + 12).ceil());
+      return await picture.toImage(
+        width,
+        (y + t.bottomPad).ceil().clamp(8, maxHeightDots),
+      );
+    } finally {
+      picture.dispose();
+    }
+  }
+
+  /// Phiếu thước đo: khung bao đúng vùng in, vạch mỗi 5/10 mm, số mm.
+  /// Khung chạm mép giấy = vùng in đã kín bề ngang.
+  Future<ui.Image> _calibration(int width, ReceiptTemplate t) async {
+    const h = 360;
+    final recorder = ui.PictureRecorder();
+    final c = Canvas(recorder);
+    final black = Paint()..color = Colors.black;
+    c.drawRect(
+      Rect.fromLTWH(0, 0, width.toDouble(), h.toDouble()),
+      Paint()..color = Colors.white,
+    );
+    final stroke = Paint()
+      ..color = Colors.black
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3;
+    c.drawRect(Rect.fromLTWH(1.5, 1.5, width - 3, h - 3.0), stroke);
+    void text(
+      String s,
+      double x,
+      double y,
+      double size, {
+      bool center = false,
+    }) {
+      final p = TextPainter(
+        text: TextSpan(
+          text: s,
+          style: TextStyle(
+            color: Colors.black,
+            fontSize: size,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      p.paint(c, Offset(center ? x - p.width / 2 : x, y));
+      p.dispose();
+    }
+
+    for (var mm = 0; mm * 8 <= width; mm += 5) {
+      final x = (mm * 8).toDouble().clamp(1.5, width - 1.5);
+      final long = mm % 10 == 0;
+      c.drawRect(Rect.fromLTWH(x - 1, 0, 2, long ? 40 : 22), black);
+      c.drawRect(
+        Rect.fromLTWH(x - 1, h - (long ? 40 : 22), 2, long ? 40 : 22),
+        black,
+      );
+      if (long && mm > 0 && (mm * 8) < width - 20) {
+        text('$mm', x, 44, 18, center: true);
+      }
+    }
+    // Đường giữa và lề nội dung hiện tại.
+    c.drawRect(Rect.fromLTWH(width / 2 - 1, 70, 2, 120), black);
+    final m = t.marginLeft.toDouble();
+    for (var y = 80.0; y < 300; y += 16) {
+      c.drawRect(Rect.fromLTWH(m, y, 2, 8), black);
+      c.drawRect(Rect.fromLTWH(width - m - 2, y, 2, 8), black);
+    }
+    text(
+      'PHIẾU CĂN LỀ - vùng in ${width ~/ 8} mm',
+      width / 2,
+      200,
+      22,
+      center: true,
+    );
+    text(
+      'Khung đen = mép vùng in. Nét đứt = lề chữ',
+      width / 2,
+      232,
+      18,
+      center: true,
+    );
+    text(
+      'Vạch dài mỗi 10 mm, vạch ngắn 5 mm',
+      width / 2,
+      258,
+      18,
+      center: true,
+    );
+    text(
+      'Đo khoảng trắng 2 bên để chỉnh "Lề"',
+      width / 2,
+      284,
+      18,
+      center: true,
+    );
+    final picture = recorder.endRecording();
+    try {
+      return await picture.toImage(width, h);
     } finally {
       picture.dispose();
     }
@@ -138,16 +235,15 @@ class ReceiptRenderer {
           );
         chunks.add(band.takeBytes());
       }
+      // GS V 65 n: máy tự đẩy dòng cuối tới đúng dao cắt (+ n điểm) rồi cắt.
+      // Trước đây có thêm ESC d 5 nên dư ~2 cm giấy trắng cuối phiếu.
+      final feedDots = (r.template.cutFeedMm * 8).clamp(0, 255);
       chunks.add(
-        Uint8List.fromList([
-          0x1b, 0x64, 5, // ESC d 5: đẩy giấy qua dao cắt
-          if (cut) ...[
-            0x1d,
-            0x56,
-            0x41,
-            0,
-          ], // GS V 65 0: cắt đứt hẳn (full cut)
-        ]),
+        Uint8List.fromList(
+          cut
+              ? [0x1d, 0x56, 0x41, feedDots]
+              : [0x1b, 0x64, 4], // không cắt: đẩy qua mép xé tay
+        ),
       );
       return chunks;
     } finally {

@@ -35,6 +35,7 @@ class FakePrinter extends PrinterService {
     required String comment,
     required DateTime timestamp,
     int amount = 0,
+    bool calibration = false,
   }) async {
     sent.add(comment);
     return const PrintDispatch(

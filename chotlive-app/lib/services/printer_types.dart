@@ -49,5 +49,7 @@ class ReceiptData {
     required this.fontScale,
     this.amount = 0,
     this.template = ReceiptTemplate.standard,
+    this.calibration = false,
   });
+  final bool calibration; // in phiếu thước đo để căn lề
 }

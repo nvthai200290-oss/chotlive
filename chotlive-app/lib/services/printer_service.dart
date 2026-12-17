@@ -309,14 +309,26 @@ class PrinterService extends ChangeNotifier with WidgetsBindingObserver {
     timestamp: timestamp,
     amount: amount,
   )).transmitted;
+
+  /// In phiếu thước đo: khung viền vùng in, vạch mỗi 10 mm, để kiểm tra lề.
+  Future<bool> printCalibration() async => (await dispatchTicket(
+    nickname: '',
+    uniqueId: '',
+    comment: '',
+    timestamp: DateTime.now(),
+    calibration: true,
+  )).transmitted;
+
   Future<PrintDispatch> dispatchTicket({
     required String nickname,
     required String uniqueId,
     required String comment,
     required DateTime timestamp,
     int amount = 0,
+    bool calibration = false,
   }) {
     final receipt = ReceiptData(
+      calibration: calibration,
       amount: amount,
       shopName: settings.shopName,
       shopPhone: settings.shopPhone,
