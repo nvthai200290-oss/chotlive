@@ -126,7 +126,6 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   // Man hinh dau tien mac dinh khi mo app: 0 = 1. Binh luan TikTok LIVE
-  int _selectedIndex = 0;
   final List<LiveComment> _comments = [];
   StreamSubscription<LiveComment>? _commentSub;
   bool _frameScheduled = false;
@@ -134,16 +133,27 @@ class _MainShellState extends State<MainShell> {
   final _manualCustomer = TextEditingController();
   final _manualContent = TextEditingController();
   late TextEditingController _liveIdController;
-  static const List<String> _menuTitles = [
-    '1. Bình luận TikTok LIVE',
-    '2. Thiết lập nhanh',
-    '3. Chỉnh sửa phiếu in',
-    '4. Máy in Bluetooth',
-    '5. Chế độ B',
-    '6. Lịch sử gửi phiếu',
-    '7. Quản trị',
-    '8. Tổng hợp đơn & tiền',
+  // 4 thanh dưới đáy: Vào LIVE, Lịch sử in phiếu, Tổng hợp đơn, Cài đặt.
+  int _tab = 0;
+  static const _tabTitles = [
+    'Vào LIVE',
+    'Lịch sử in phiếu',
+    'Tổng hợp đơn',
+    'Cài đặt',
   ];
+  // Trang con trong Cài đặt (null = danh sách cài đặt).
+  int? _settingsPage;
+  static const _settingsPages = [
+    (Icons.tune, 'Thiết lập nhanh', 'Tài khoản LIVE, kết nối TikTok, khổ giấy'),
+    (Icons.receipt_long, 'Chỉnh sửa phiếu in', 'Nội dung, cỡ chữ, vị trí'),
+    (Icons.print, 'Máy in', 'Máy in WiFi K200W và Bluetooth'),
+    (Icons.admin_panel_settings, 'Quản trị', 'Đo độ trễ, báo cáo'),
+    (Icons.edit_note, 'Chế độ B', 'In phiếu nhập tay'),
+  ];
+  void _openSettings(int page) => setState(() {
+    _tab = 3;
+    _settingsPage = page;
+  });
   @override
   void initState() {
     super.initState();
@@ -196,16 +206,19 @@ class _MainShellState extends State<MainShell> {
         return Scaffold(
           appBar: AppBar(
             backgroundColor: const Color(0xFF181B22),
+            leading: _tab == 3 && _settingsPage != null
+                ? IconButton(
+                    icon: const Icon(Icons.arrow_back),
+                    onPressed: () => setState(() => _settingsPage = null),
+                  )
+                : null,
             title: Text(
-              _menuTitles[_selectedIndex],
+              _tab == 3 && _settingsPage != null
+                  ? _settingsPages[_settingsPage!].$2
+                  : _tabTitles[_tab],
               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
             ),
             actions: [
-              IconButton(
-                tooltip: 'Tổng hợp đơn & tiền',
-                icon: const Icon(Icons.summarize),
-                onPressed: () => setState(() => _selectedIndex = 7),
-              ),
               _buildBadge(
                 label: widget.commentSource.connectionState == 'connected'
                     ? 'LIVE'
@@ -216,7 +229,7 @@ class _MainShellState extends State<MainShell> {
               ),
               const SizedBox(width: 6),
               GestureDetector(
-                onTap: () => setState(() => _selectedIndex = 3),
+                onTap: () => _openSettings(2),
                 child: _buildBadge(
                   label: widget.printerService.isConnected
                       ? 'MÁY IN OK'
@@ -229,46 +242,30 @@ class _MainShellState extends State<MainShell> {
               const SizedBox(width: 10),
             ],
           ),
-          drawer: Drawer(
-            child: SafeArea(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    color: const Color(0xFFE60023),
-                    child: const Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'CHOTLIVE v2.1',
-                          style: TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        SizedBox(height: 4),
-                        Text('Chạm bình luận - In phiếu tức thời'),
-                      ],
-                    ),
-                  ),
-                  Expanded(
-                    child: ListView.builder(
-                      itemCount: _menuTitles.length,
-                      itemBuilder: (context, idx) => ListTile(
-                        selected: _selectedIndex == idx,
-                        selectedTileColor: Colors.white10,
-                        title: Text(_menuTitles[idx]),
-                        onTap: () {
-                          setState(() => _selectedIndex = idx);
-                          Navigator.pop(context);
-                        },
-                      ),
-                    ),
-                  ),
-                ],
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: _tab,
+            onDestinationSelected: (i) => setState(() {
+              if (i == 3 && _tab == 3) _settingsPage = null;
+              _tab = i;
+            }),
+            destinations: const [
+              NavigationDestination(
+                icon: Icon(Icons.live_tv),
+                label: 'Vào LIVE',
               ),
-            ),
+              NavigationDestination(
+                icon: Icon(Icons.history),
+                label: 'Lịch sử in',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.summarize),
+                label: 'Tổng hợp',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.settings),
+                label: 'Cài đặt',
+              ),
+            ],
           ),
           body: Column(
             children: [
@@ -308,30 +305,56 @@ class _MainShellState extends State<MainShell> {
   }
 
   Widget _buildScreen() {
-    switch (_selectedIndex) {
-      case 0:
-        return _buildLiveCommentScreen();
+    switch (_tab) {
       case 1:
-        return _buildQuickSettingsScreen();
-      case 2:
-        return _buildPrintTemplateScreen();
-      case 3:
-        return _buildBluetoothPrinterScreen();
-      case 4:
-        return _buildModeBScreen();
-      case 5:
         return _buildTicketHistoryScreen();
-      case 6:
-        return _buildAdminTelemetryScreen();
-      case 7:
+      case 2:
         return OrderSummaryScreen(
           db: widget.localDb,
           bridge: widget.printerService.bridge,
           orderFile: widget.ticketService.orderFile,
         );
+      case 3:
+        return PopScope(
+          canPop: _settingsPage == null,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) setState(() => _settingsPage = null);
+          },
+          child: _buildSettingsScreen(),
+        );
       default:
         return _buildLiveCommentScreen();
     }
+  }
+
+  Widget _buildSettingsScreen() {
+    switch (_settingsPage) {
+      case 0:
+        return _buildQuickSettingsScreen();
+      case 1:
+        return _buildPrintTemplateScreen();
+      case 2:
+        return _buildBluetoothPrinterScreen();
+      case 3:
+        return _buildAdminTelemetryScreen();
+      case 4:
+        return _buildModeBScreen();
+    }
+    return ListView(
+      children: [
+        for (var i = 0; i < _settingsPages.length; i++)
+          ListTile(
+            leading: Icon(_settingsPages[i].$1),
+            title: Text(
+              _settingsPages[i].$2,
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            subtitle: Text(_settingsPages[i].$3),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => setState(() => _settingsPage = i),
+          ),
+      ],
+    );
   }
 
   // 1. MAN HINH BINH LUAN TIKTOK LIVE

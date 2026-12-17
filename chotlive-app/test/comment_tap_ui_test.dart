@@ -76,7 +76,16 @@ void main() {
           ticketService: tickets,
         ),
       );
-      expect(find.text('1. Bình luận TikTok LIVE'), findsOneWidget);
+      // 4 thanh dưới đáy theo thứ tự yêu cầu.
+      for (final label in ['Vào LIVE', 'Lịch sử in', 'Tổng hợp', 'Cài đặt']) {
+        expect(
+          find.descendant(
+            of: find.byType(NavigationBar),
+            matching: find.text(label),
+          ),
+          findsOneWidget,
+        );
+      }
       final comment = LiveComment(
         msgId: 'same',
         uniqueId: 'khach',
@@ -95,6 +104,18 @@ void main() {
       expect(printer.sent, [comment.comment, comment.comment]);
       expect(comment.printCount, 2);
       expect(db.saved.length, 2);
+      // Cài đặt chứa: chỉnh sửa phiếu in, máy in, quản trị, chế độ B.
+      await tester.tap(find.text('Cài đặt'));
+      await tester.pump();
+      for (final item in [
+        'Thiết lập nhanh',
+        'Chỉnh sửa phiếu in',
+        'Máy in',
+        'Quản trị',
+        'Chế độ B',
+      ]) {
+        expect(find.text(item), findsOneWidget);
+      }
       await tester.pumpWidget(const SizedBox());
       printer.dispose();
       source.dispose();
